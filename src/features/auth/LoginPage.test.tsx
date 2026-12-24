@@ -1,0 +1,258 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { AuthError } from '../../types/auth'
+import type { AuthService, AuthSession, LoginCredentials } from '../../types/auth'
+import { LoginPage } from './LoginPage'
+
+function createDeferredPromise<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+
+  return { promise, resolve, reject }
+}
+
+function createMockService(
+  loginImpl: (credentials: LoginCredentials) => Promise<AuthSession>,
+): {
+  service: AuthService
+  loginMock: ReturnType<typeof vi.fn<(credentials: LoginCredentials) => Promise<AuthSession>>>
+} {
+  const loginMock = vi.fn<(credentials: LoginCredentials) => Promise<AuthSession>>(loginImpl)
+  const logoutMock = vi.fn<() => Promise<void>>(() => Promise.resolve())
+
+  return {
+    service: {
+      login: loginMock,
+      logout: logoutMock,
+    },
+    loginMock,
+  }
+}
+
+const DEMO_SESSION: AuthSession = {
+  user: {
+    id: 'usr-demo-001',
+    name: 'Usuario Demo',
+    email: 'usuario@kauroseguros.es',
+    role: 'Cliente',
+  },
+  rememberMe: false,
+  authenticatedAt: '2026-12-24T10:00:00.000Z',
+}
+
+describe('LoginPage', () => {
+  it.each([
+    {
+      caso: 'correo vacío',
+      email: '',
+      password: 'ContrasenaDemo123!',
+      expectedError: 'El correo electrónico es obligatorio',
+      invalidField: 'email' as const,
+    },
+    {
+      caso: 'correo sin formato',
+      email: 'correo-sin-formato',
+      password: 'ContrasenaDemo123!',
+      expectedError: 'Introduce un correo electrónico válido',
+      invalidField: 'email' as const,
+    },
+    {
+      caso: 'contraseña vacía',
+      email: 'usuario@kauroseguros.es',
+      password: '',
+      expectedError: 'La contraseña es obligatoria',
+      invalidField: 'password' as const,
+    },
+  ])(
+    'valida en cliente ($caso) sin invocar el servicio',
+    async ({ email, password, expectedError, invalidField }) => {
+      const user = userEvent.setup()
+      const { service, loginMock } = createMockService(() => Promise.resolve(DEMO_SESSION))
+      const onLoginSuccess = vi.fn()
+      const onNavigateForgotPassword = vi.fn()
+
+      render(
+        <LoginPage
+          service={service}
+          onLoginSuccess={onLoginSuccess}
+          onNavigateForgotPassword={onNavigateForgotPassword}
+        />,
+      )
+
+      const emailInput = screen.getByLabelText('Correo electrónico')
+      const passwordInput = screen.getByLabelText('Contraseña')
+
+      if (email) {
+        await user.type(emailInput, email)
+      }
+      if (password) {
+        await user.type(passwordInput, password)
+      }
+
+      await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(expectedError)
+      if (invalidField === 'email') {
+        expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+      } else {
+        expect(passwordInput).toHaveAttribute('aria-invalid', 'true')
+      }
+      expect(loginMock).not.toHaveBeenCalled()
+      expect(onLoginSuccess).not.toHaveBeenCalled()
+    },
+  )
+
+  it('muestra estado de carga y evita envíos duplicados mientras resuelve la autenticación', async () => {
+    const user = userEvent.setup()
+    const deferred = createDeferredPromise<AuthSession>()
+    const { service, loginMock } = createMockService(() => deferred.promise)
+    const onLoginSuccess = vi.fn()
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={onLoginSuccess}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'usuario@kauroseguros.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ContrasenaDemo123!')
+
+    const submitButton = screen.getByRole('button', { name: 'Iniciar sesión' })
+    await user.click(submitButton)
+
+    const loadingButton = screen.getByRole('button', { name: 'Iniciando sesión...' })
+    expect(loadingButton).toBeDisabled()
+    expect(loadingButton).toHaveAttribute('aria-busy', 'true')
+
+    await user.click(loadingButton)
+    expect(loginMock).toHaveBeenCalledTimes(1)
+
+    deferred.resolve(DEMO_SESSION)
+
+    await waitFor(() => {
+      expect(onLoginSuccess).toHaveBeenCalledWith(DEMO_SESSION)
+    })
+  })
+
+  it('muestra error y conserva el correo cuando las credenciales son inválidas', async () => {
+    const user = userEvent.setup()
+    const { service, loginMock } = createMockService(() =>
+      Promise.reject(
+        new AuthError('INVALID_CREDENTIALS', 'El correo electrónico o la contraseña no son válidos.'),
+      ),
+    )
+    const onLoginSuccess = vi.fn()
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={onLoginSuccess}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    const emailInput = screen.getByLabelText('Correo electrónico')
+    await user.type(emailInput, 'usuario@kauroseguros.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveIncorrecta1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El correo electrónico o la contraseña no son válidos.',
+    )
+    expect(loginMock).toHaveBeenCalledTimes(1)
+    expect(emailInput).toHaveValue('usuario@kauroseguros.es')
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled()
+    expect(onLoginSuccess).not.toHaveBeenCalled()
+  })
+
+  it('envía la preferencia "Recordarme" según el estado de la casilla', async () => {
+    const user = userEvent.setup()
+    const { service, loginMock } = createMockService((credentials) =>
+      Promise.resolve({ ...DEMO_SESSION, rememberMe: credentials.rememberMe }),
+    )
+    const onLoginSuccess = vi.fn()
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={onLoginSuccess}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'usuario@kauroseguros.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ContrasenaDemo123!')
+    await user.click(screen.getByLabelText('Recordarme'))
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    await waitFor(() => {
+      expect(loginMock).toHaveBeenCalledWith({
+        email: 'usuario@kauroseguros.es',
+        password: 'ContrasenaDemo123!',
+        rememberMe: true,
+      })
+    })
+  })
+
+  it('permite alternar la visibilidad de la contraseña', async () => {
+    const user = userEvent.setup()
+    const { service } = createMockService(() => Promise.resolve(DEMO_SESSION))
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={vi.fn()}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    const passwordInput = screen.getByLabelText('Contraseña')
+    const toggleButton = screen.getByRole('button', { name: 'Mostrar contraseña' })
+
+    expect(passwordInput).toHaveAttribute('type', 'password')
+    expect(toggleButton).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(toggleButton)
+
+    expect(passwordInput).toHaveAttribute('type', 'text')
+    expect(screen.getByRole('button', { name: 'Ocultar contraseña' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
+
+    expect(passwordInput).toHaveAttribute('type', 'password')
+    expect(screen.getByRole('button', { name: 'Mostrar contraseña' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+  })
+
+  it('muestra el enlace "¿Olvidaste tu contraseña?" y llama al handler al activarlo', async () => {
+    const user = userEvent.setup()
+    const { service } = createMockService(() => Promise.resolve(DEMO_SESSION))
+    const onNavigateForgotPassword = vi.fn()
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={vi.fn()}
+        onNavigateForgotPassword={onNavigateForgotPassword}
+      />,
+    )
+
+    const forgotLink = screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' })
+    expect(forgotLink).toBeInTheDocument()
+
+    await user.click(forgotLink)
+    expect(onNavigateForgotPassword).toHaveBeenCalledTimes(1)
+  })
+})
