@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from 'vitest'
+import { AuthError } from '../types/auth'
+import { createAuthService } from './authService'
+import { HttpError } from './httpClient'
+import type { HttpClient, HttpRequestOptions } from './httpClient'
+
+type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
+
+function createMockClient(impl: PostFn) {
+    const postMock = vi.fn<PostFn>(impl)
+    const client: HttpClient = {
+        post: postMock as HttpClient['post'],
+    }
+    return { client, postMock }
+}
+
+describe('authService', () => {
+    it('envía emailDUsuario y passwordDUsuario y mapea ResponseLogin completo', async () => {
+        const { client, postMock } = createMockClient(() =>
+            Promise.resolve({
+                token: 'jwt.header.payload',
+                nombreDUsuario: 'Laura',
+                apellido1DUsuario: 'Gómez',
+                apellido2DUsuario: 'Ruiz',
+            }),
+        )
+        const service = createAuthService(client)
+        const session = await service.login({
+            email: '  LAURA@Kovra.es ',
+            password: 'PasswordSegura1!',
+            rememberMe: true,
+        })
+        expect(postMock).toHaveBeenCalledWith('/api/seguridad/login', {
+            emailDUsuario: 'LAURA@Kovra.es',
+            passwordDUsuario: 'PasswordSegura1!',
+        })
+        expect(session.token).toBe('jwt.header.payload')
+        expect(session.rememberMe).toBe(true)
+        expect(session.user).toEqual({
+            email: 'laura@kovra.es',
+            name: 'Laura Gómez Ruiz',
+            firstName: 'Laura',
+            lastName1: 'Gómez',
+            lastName2: 'Ruiz',
+        })
+        expect(typeof session.authenticatedAt).toBe('string')
+    })
+
+    it('mapea correctamente ResponseLogin cuando apellido2DUsuario es null', async () => {
+        const { client } = createMockClient(() =>
+            Promise.resolve({
+                token: 'jwt.header.payload',
+                nombreDUsuario: 'Carlos',
+                apellido1DUsuario: 'Pérez',
+                apellido2DUsuario: null,
+            }),
+        )
+        const service = createAuthService(client)
+        const session = await service.login({
+            email: 'carlos@kovra.es',
+            password: 'PasswordSegura1!',
+            rememberMe: false,
+        })
+        expect(session.user.name).toBe('Carlos Pérez')
+        expect(session.user.lastName2).toBeNull()
+    })
+
+    it.each([
+        {
+            caso: '401 credenciales inválidas',
+            httpError: new HttpError(401, 'SEGUR00000', 'El correo o la contraseña no son correctos'),
+            expectedCode: 'INVALID_CREDENTIALS',
+            expectedMessage: 'El correo o la contraseña no son correctos',
+        },
+        {
+            caso: '400 validación backend',
+            httpError: new HttpError(400, 'CONSTRAINT_VIOLATION', 'El formato del email no es válido.'),
+            expectedCode: 'VALIDATION_ERROR',
+            expectedMessage: 'El formato del email no es válido.',
+        },
+        {
+            caso: '500 error interno',
+            httpError: new HttpError(500, 'SISTE00000', 'No se pudo procesar la solicitud en este momento.'),
+            expectedCode: 'SERVER_ERROR',
+            expectedMessage: 'No se pudo procesar la solicitud en este momento.',
+        },
+        {
+            caso: 'error de red',
+            httpError: new HttpError(0, 'NETWORK_ERROR', 'No se pudo conectar con el servidor.'),
+            expectedCode: 'NETWORK_ERROR',
+            expectedMessage: 'No se pudo conectar con el servidor.',
+        },
+        {
+            caso: 'timeout',
+            httpError: new HttpError(0, 'TIMEOUT', 'La solicitud ha tardado demasiado tiempo.'),
+            expectedCode: 'TIMEOUT',
+            expectedMessage: 'La solicitud ha tardado demasiado tiempo.',
+        },
+    ])('traduce HttpError ($caso) a AuthError', async ({ httpError, expectedCode, expectedMessage }) => {
+        const { client } = createMockClient(() => Promise.reject(httpError))
+        const service = createAuthService(client)
+
+        try {
+            await service.login({
+                email: 'usuario@kovra.es',
+                password: 'PasswordSegura1!',
+                rememberMe: false,
+            })
+            expect.unreachable('Se esperaba AuthError')
+        } catch (error) {
+            expect(error).toBeInstanceOf(AuthError)
+            const authError = error as AuthError
+            expect(authError.code).toBe(expectedCode)
+            expect(authError.message).toBe(expectedMessage)
+            expect(authError.backendCode).toBe(httpError.code)
+            expect(authError.status).toBe(httpError.status)
+        }
+    })
+    it('lanza SERVER_ERROR si la respuesta 200 no incluye token válido', async () => {
+        const { client } = createMockClient(() =>
+            Promise.resolve({
+                token: '',
+                nombreDUsuario: 'Laura',
+                apellido1DUsuario: 'Gómez',
+                apellido2DUsuario: null,
+            }),
+        )
+        const service = createAuthService(client)
+        await expect(
+            service.login({
+                email: 'laura@kovra.es',
+                password: 'PasswordSegura1!',
+                rememberMe: false,
+            }),
+        ).rejects.toMatchObject({
+            name: 'AuthError',
+            code: 'SERVER_ERROR',
+        })
+    })
+})

@@ -4,27 +4,53 @@ export interface LoginCredentials {
     rememberMe: boolean
 }
 
+export interface LoginRequestDto {
+    emailDUsuario: string
+    passwordDUsuario: string
+}
+
+export interface LoginResponseDto {
+    token: string
+    nombreDUsuario: string
+    apellido1DUsuario: string
+    apellido2DUsuario: string | null
+}
+
 export interface AuthUser {
-    id: string
-    name: string
     email: string
-    role: string
+    name: string
+    firstName: string
+    lastName1: string
+    lastName2: string | null
 }
 
 export interface AuthSession {
+    /**
+     * Almacenamiento temporal del JWT en cliente hasta la migración a
+     * refresh token en cookie HttpOnly (kovrasoluciones/kauro-seguros#7).
+     */
+    token: string
     user: AuthUser
     rememberMe: boolean
     authenticatedAt: string
 }
 
-export type AuthErrorCode = 'INVALID_CREDENTIALS' | 'NETWORK_ERROR'
+export type AuthErrorCode = | 'INVALID_CREDENTIALS' | 'VALIDATION_ERROR' | 'NETWORK_ERROR' | 'TIMEOUT' | 'SERVER_ERROR' | 'CONFIG_ERROR'
 
 export class AuthError extends Error {
     readonly code: AuthErrorCode
-    constructor(code: AuthErrorCode, message: string) {
+    readonly backendCode?: string
+    readonly status?: number
+    constructor(
+        code: AuthErrorCode,
+        message: string,
+        options?: { backendCode?: string; status?: number },
+    ) {
         super(message)
         this.name = 'AuthError'
         this.code = code
+        this.backendCode = options?.backendCode
+        this.status = options?.status
     }
 }
 

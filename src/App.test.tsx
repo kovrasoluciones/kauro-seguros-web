@@ -1,80 +1,133 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { DEMO_CREDENTIALS } from './services/authService'
 
 const SESSION_STORAGE_KEY = 'kauro.auth.session'
 
-describe('App - flujo de autenticación', () => {
+function mockJsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const VALID_LOGIN_RESPONSE = {
+  token: 'jwt.header.payload',
+  nombreDUsuario: 'Laura',
+  apellido1DUsuario: 'Gómez',
+  apellido2DUsuario: 'Ruiz',
+}
+
+describe('App - flujo de autenticación integrado con API', () => {
   beforeEach(() => {
     window.localStorage.clear()
     window.sessionStorage.clear()
     window.history.replaceState(null, '', '/login')
   })
 
-  it('permite iniciar sesión sin "Recordarme" y redirige al dashboard como sesión temporal', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('permite iniciar sesión sin "Recordarme" y guarda el JWT en sessionStorage', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(mockJsonResponse(VALID_LOGIN_RESPONSE, 200))
+
     const user = userEvent.setup()
     render(<App />)
 
-    await user.type(screen.getByLabelText('Correo electrónico'), DEMO_CREDENTIALS.email)
-    await user.type(screen.getByLabelText('Contraseña'), DEMO_CREDENTIALS.password)
+    await user.type(screen.getByLabelText('Correo electrónico'), 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
     await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'Bienvenido al área privada' },
-        { timeout: 2500 },
-      ),
+      await screen.findByRole('heading', { name: 'Bienvenido al área privada' }),
     ).toBeInTheDocument()
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/seguridad\/login$/),
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          emailDUsuario: 'laura@kovra.es',
+          passwordDUsuario: 'ClaveValida1!',
+        }),
+      }),
+    )
     expect(window.location.pathname).toBe('/dashboard')
     expect(screen.getByText('Sesión temporal')).toBeInTheDocument()
+    expect(screen.getAllByText('Laura Gómez Ruiz').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).not.toBeNull()
+
+    const stored = JSON.parse(window.sessionStorage.getItem(SESSION_STORAGE_KEY) ?? '{}')
+    expect(stored.token).toBe('jwt.header.payload')
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
   it('guarda la sesión persistente en localStorage cuando se marca "Recordarme"', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(mockJsonResponse(VALID_LOGIN_RESPONSE, 200))
+
     const user = userEvent.setup()
     render(<App />)
 
-    await user.type(screen.getByLabelText('Correo electrónico'), DEMO_CREDENTIALS.email)
-    await user.type(screen.getByLabelText('Contraseña'), DEMO_CREDENTIALS.password)
+    await user.type(screen.getByLabelText('Correo electrónico'), 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
     await user.click(screen.getByLabelText('Recordarme'))
     await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'Bienvenido al área privada' },
-        { timeout: 2500 },
-      ),
+      await screen.findByRole('heading', { name: 'Bienvenido al área privada' }),
     ).toBeInTheDocument()
     expect(screen.getByText('Sesión persistente ("Recordarme" activado)')).toBeInTheDocument()
-    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).not.toBeNull()
+
+    const stored = JSON.parse(window.localStorage.getItem(SESSION_STORAGE_KEY) ?? '{}')
+    expect(stored.token).toBe('jwt.header.payload')
+    expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  })
+
+  it('muestra mensaje del backend y no crea sesión ante un 401', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      mockJsonResponse(
+        {
+          codigoDError: 'SEGUR00000',
+          mensajeDError: 'El correo o la contraseña no son correctos',
+        },
+        401,
+      ),
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    const emailInput = screen.getByLabelText('Correo electrónico')
+    await user.type(emailInput, 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveIncorrecta1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El correo o la contraseña no son correctos',
+    )
+    expect(emailInput).toHaveValue('laura@kovra.es')
+    expect(window.location.pathname).toBe('/login')
+    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
   it('permite cerrar sesión limpiando los almacenamientos y volviendo a /login', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(mockJsonResponse(VALID_LOGIN_RESPONSE, 200))
+
     const user = userEvent.setup()
     render(<App />)
 
-    await user.type(screen.getByLabelText('Correo electrónico'), DEMO_CREDENTIALS.email)
-    await user.type(screen.getByLabelText('Contraseña'), DEMO_CREDENTIALS.password)
+    await user.type(screen.getByLabelText('Correo electrónico'), 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
     await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
-    await screen.findByRole(
-      'heading',
-      { name: 'Bienvenido al área privada' },
-      { timeout: 2500 },
-    )
-
+    await screen.findByRole('heading', { name: 'Bienvenido al área privada' })
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
-    expect(
-      await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 2500 }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/login')
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()

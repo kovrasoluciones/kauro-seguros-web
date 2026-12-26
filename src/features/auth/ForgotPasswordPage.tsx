@@ -45,7 +45,7 @@ export function ForgotPasswordPage({ onBackToLogin }: ForgotPasswordPageProps) {
                         </p>
                     </header>
                     <div className="auth-info-box" role="status">
-                        El flujo completo de recuperación de contraseña estará disponible en una próxima iteración. Mientras tanto, puedes volver al inicio de sesión para acceder con las credenciales de demostración.
+                        El flujo completo de recuperación de contraseña estará disponible en una próxima iteración. Mientras tanto, puedes volver al inicio de sesión para acceder con tu cuenta.
                     </div>
                     <a href="/login" className="auth-submit" onClick={handleBackClick}>
                         Volver al inicio de sesión
