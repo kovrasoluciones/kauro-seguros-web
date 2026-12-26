@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-26 — `10-testauth-ampliar-cobertura-unitaria-de-sessionstorage-authservice-y-casos-borde-de-loginpage` (cobertura unitaria de servicios de autenticación y casos borde del login — #10)
+
+- **Persistencia de sesión (`src/services/sessionStorage.ts`):** corregido `readFromStorage` para eliminar también la clave `kauro.auth.session` cuando contiene JSON corrupto (mediante el helper `safeRemoveItem`), y refactorizado `clearSession` para aislar errores entre `localStorage` y `sessionStorage`.
+- **Nuevas pruebas unitarias (`src/services/sessionStorage.test.ts`):** añadidos 16 tests cubriendo lectura/escritura por `rememberMe`, prioridad de `localStorage` frente a `sessionStorage`, limpieza ante JSON corrupto o estructura inválida, tolerancia ante excepciones de `Storage`, `getAuthToken()` y `clearSession()`.
+- **Ampliación de pruebas (`authService.test.ts` y `LoginPage.test.tsx`):** añadidos casos para `logout()` y errores inesperados no-`HttpError` en `authService`, así como rechazo genérico no-`AuthError` y foco automático en el primer campo inválido cuando correo y contraseña están vacíos en `LoginPage`.
+- **Verificación:** `npm test` (`6 passed (6)`, `64 passed (64)`), `npm run lint` (`oxlint`, 0 warnings / 0 errors en 19 ficheros) y `npm run build` (`tsc -b && vite build`, correcto).
+
 ### 2026-12-26 — `12-featauth-conectar-página-de-inicio-de-sesión-con-post-apiseguridadlogin` (integración del login con backend — #12)
 
 - **Cliente HTTP centralizado (`src/services/httpClient.ts`):** creado wrapper sobre `fetch` nativo (sin dependencias extra) con `AbortController` para timeout (`10s`), validación de `VITE_API_BASE_URL` y parseo uniforme de errores (`ResponseError` y `violations` de Hibernate Validator).
@@ -116,6 +123,7 @@ kauro-seguros-web/
 │   │   ├── authService.ts
 │   │   ├── httpClient.test.ts
 │   │   ├── httpClient.ts
+│   │   ├── sessionStorage.test.ts
 │   │   └── sessionStorage.ts
 │   ├── test/
 │   │   └── setup.ts

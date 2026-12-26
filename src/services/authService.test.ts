@@ -137,4 +137,28 @@ describe('authService', () => {
             code: 'SERVER_ERROR',
         })
     })
+
+    it('envuelve errores inesperados no-HttpError en AuthError SERVER_ERROR', async () => {
+        const { client } = createMockClient(() => Promise.reject(new Error('Unexpected failure')))
+        const service = createAuthService(client)
+
+        await expect(
+            service.login({
+                email: 'laura@kovra.es',
+                password: 'PasswordSegura1!',
+                rememberMe: false,
+            }),
+        ).rejects.toMatchObject({
+            name: 'AuthError',
+            code: 'SERVER_ERROR',
+            message: 'No se pudo iniciar sesión en este momento. Inténtalo de nuevo.',
+        })
+    })
+
+    it('resuelve logout sin errores', async () => {
+        const { client } = createMockClient(() => Promise.resolve(undefined))
+        const service = createAuthService(client)
+
+        await expect(service.logout()).resolves.toBeUndefined()
+    })
 })
