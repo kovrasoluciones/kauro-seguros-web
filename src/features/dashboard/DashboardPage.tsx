@@ -56,7 +56,7 @@ export function DashboardPage({ session, onLogout }: DashboardPageProps) {
                         </span>
                         <h1 id="dashboard-heading">Bienvenido al área privada</h1>
                         <p>
-                            Has iniciado sesión como <strong>{session.user.email}</strong>. Esta pantalla sirve como destino provisional mientras se implementan los módulos funcionales.
+                            Has iniciado sesión como <strong>{session.user.name}</strong> ({session.user.email}). Esta pantalla sirve como destino provisional mientras se implementan los módulos funcionales.
                         </p>
                     </div>
                 </section>

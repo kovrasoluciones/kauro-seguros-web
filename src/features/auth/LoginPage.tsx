@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FormEvent, MouseEvent } from 'react'
-import { DEMO_CREDENTIALS, authService } from '../../services/authService'
+import { authService } from '../../services/authService'
 import { AuthError } from '../../types/auth'
 import type { AuthService, AuthSession } from '../../types/auth'
 import { hasLoginFormErrors, validateLoginForm } from './loginValidation'
@@ -179,14 +179,6 @@ export function LoginPage({
                             <span>{isSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}</span>
                         </button>
                     </form>
-                    <aside className="auth-demo-note" aria-label="Credenciales de demostración">
-                        <p className="auth-demo-title">Entorno simulado (demo)</p>
-                        <p className="auth-demo-credentials">
-                            Correo: <code>{DEMO_CREDENTIALS.email}</code>
-                            <br />
-                            Contraseña: <code>{DEMO_CREDENTIALS.password}</code>
-                        </p>
-                    </aside>
                 </div>
             </section>
         </main>

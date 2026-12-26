@@ -363,40 +363,6 @@
     }
 }
 
-.auth-demo-note {
-    padding: 12px 14px;
-    border-radius: 10px;
-    border: 1px dashed var(--border-strong);
-    background: var(--surface-subtle);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.auth-demo-title {
-    margin: 0;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--text);
-}
-
-.auth-demo-credentials {
-    margin: 0;
-    font-size: 0.85rem;
-    line-height: 1.6;
-    color: var(--text-h);
-}
-
-.auth-demo-credentials code {
-    padding: 1px 6px;
-    border-radius: 5px;
-    background: var(--code-bg);
-    font-family: var(--mono);
-    font-size: 0.82rem;
-}
-
 @media (max-width: 899px) {
     .auth-shell {
         grid-template-columns: 1fr;

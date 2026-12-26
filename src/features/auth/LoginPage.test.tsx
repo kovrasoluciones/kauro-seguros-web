@@ -34,30 +34,47 @@ function createMockService(
   }
 }
 
-const DEMO_SESSION: AuthSession = {
+const SAMPLE_SESSION: AuthSession = {
+  token: 'jwt.header.signature',
   user: {
-    id: 'usr-demo-001',
-    name: 'Usuario Demo',
     email: 'usuario@kauroseguros.es',
-    role: 'Cliente',
+    name: 'Laura Gómez Ruiz',
+    firstName: 'Laura',
+    lastName1: 'Gómez',
+    lastName2: 'Ruiz',
   },
   rememberMe: false,
-  authenticatedAt: '2026-12-24T10:00:00.000Z',
+  authenticatedAt: '2026-12-26T05:00:00.000Z',
 }
 
 describe('LoginPage', () => {
+  it('no muestra credenciales de demostración en pantalla', () => {
+    const { service } = createMockService(() => Promise.resolve(SAMPLE_SESSION))
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={vi.fn()}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText(/Entorno simulado/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Credenciales de demostración')).not.toBeInTheDocument()
+  })
+
   it.each([
     {
       caso: 'correo vacío',
       email: '',
-      password: 'ContrasenaDemo123!',
+      password: 'PasswordPrueba1!',
       expectedError: 'El correo electrónico es obligatorio',
       invalidField: 'email' as const,
     },
     {
       caso: 'correo sin formato',
       email: 'correo-sin-formato',
-      password: 'ContrasenaDemo123!',
+      password: 'PasswordPrueba1!',
       expectedError: 'Introduce un correo electrónico válido',
       invalidField: 'email' as const,
     },
@@ -72,7 +89,7 @@ describe('LoginPage', () => {
     'valida en cliente ($caso) sin invocar el servicio',
     async ({ email, password, expectedError, invalidField }) => {
       const user = userEvent.setup()
-      const { service, loginMock } = createMockService(() => Promise.resolve(DEMO_SESSION))
+      const { service, loginMock } = createMockService(() => Promise.resolve(SAMPLE_SESSION))
       const onLoginSuccess = vi.fn()
       const onNavigateForgotPassword = vi.fn()
 
@@ -99,8 +116,10 @@ describe('LoginPage', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(expectedError)
       if (invalidField === 'email') {
         expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+        expect(emailInput).toHaveFocus()
       } else {
         expect(passwordInput).toHaveAttribute('aria-invalid', 'true')
+        expect(passwordInput).toHaveFocus()
       }
       expect(loginMock).not.toHaveBeenCalled()
       expect(onLoginSuccess).not.toHaveBeenCalled()
@@ -122,7 +141,7 @@ describe('LoginPage', () => {
     )
 
     await user.type(screen.getByLabelText('Correo electrónico'), 'usuario@kauroseguros.es')
-    await user.type(screen.getByLabelText('Contraseña'), 'ContrasenaDemo123!')
+    await user.type(screen.getByLabelText('Contraseña'), 'PasswordPrueba1!')
 
     const submitButton = screen.getByRole('button', { name: 'Iniciar sesión' })
     await user.click(submitButton)
@@ -134,20 +153,52 @@ describe('LoginPage', () => {
     await user.click(loadingButton)
     expect(loginMock).toHaveBeenCalledTimes(1)
 
-    deferred.resolve(DEMO_SESSION)
+    deferred.resolve(SAMPLE_SESSION)
 
     await waitFor(() => {
-      expect(onLoginSuccess).toHaveBeenCalledWith(DEMO_SESSION)
+      expect(onLoginSuccess).toHaveBeenCalledWith(SAMPLE_SESSION)
     })
   })
 
-  it('muestra error y conserva el correo cuando las credenciales son inválidas', async () => {
-    const user = userEvent.setup()
-    const { service, loginMock } = createMockService(() =>
-      Promise.reject(
-        new AuthError('INVALID_CREDENTIALS', 'El correo electrónico o la contraseña no son válidos.'),
+  it.each([
+    {
+      caso: 'credenciales inválidas (401)',
+      error: new AuthError('INVALID_CREDENTIALS', 'El correo o la contraseña no son correctos', {
+        backendCode: 'SEGUR00000',
+        status: 401,
+      }),
+    },
+    {
+      caso: 'error de validación del backend (400)',
+      error: new AuthError('VALIDATION_ERROR', 'El formato del email no es válido.', {
+        backendCode: 'CONSTRAINT_VIOLATION',
+        status: 400,
+      }),
+    },
+    {
+      caso: 'error de red',
+      error: new AuthError(
+        'NETWORK_ERROR',
+        'No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.',
       ),
-    )
+    },
+    {
+      caso: 'timeout',
+      error: new AuthError(
+        'TIMEOUT',
+        'La solicitud ha tardado demasiado tiempo. Inténtalo de nuevo.',
+      ),
+    },
+    {
+      caso: 'error interno (500)',
+      error: new AuthError('SERVER_ERROR', 'No se pudo procesar la solicitud en este momento.', {
+        backendCode: 'SISTE00000',
+        status: 500,
+      }),
+    },
+  ])('muestra error y conserva el correo ante $caso', async ({ error }) => {
+    const user = userEvent.setup()
+    const { service, loginMock } = createMockService(() => Promise.reject(error))
     const onLoginSuccess = vi.fn()
 
     render(
@@ -163,9 +214,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Contraseña'), 'ClaveIncorrecta1!')
     await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'El correo electrónico o la contraseña no son válidos.',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(error.message)
     expect(loginMock).toHaveBeenCalledTimes(1)
     expect(emailInput).toHaveValue('usuario@kauroseguros.es')
     expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled()
@@ -175,7 +224,7 @@ describe('LoginPage', () => {
   it('envía la preferencia "Recordarme" según el estado de la casilla', async () => {
     const user = userEvent.setup()
     const { service, loginMock } = createMockService((credentials) =>
-      Promise.resolve({ ...DEMO_SESSION, rememberMe: credentials.rememberMe }),
+      Promise.resolve({ ...SAMPLE_SESSION, rememberMe: credentials.rememberMe }),
     )
     const onLoginSuccess = vi.fn()
 
@@ -188,14 +237,14 @@ describe('LoginPage', () => {
     )
 
     await user.type(screen.getByLabelText('Correo electrónico'), 'usuario@kauroseguros.es')
-    await user.type(screen.getByLabelText('Contraseña'), 'ContrasenaDemo123!')
+    await user.type(screen.getByLabelText('Contraseña'), 'PasswordPrueba1!')
     await user.click(screen.getByLabelText('Recordarme'))
     await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     await waitFor(() => {
       expect(loginMock).toHaveBeenCalledWith({
         email: 'usuario@kauroseguros.es',
-        password: 'ContrasenaDemo123!',
+        password: 'PasswordPrueba1!',
         rememberMe: true,
       })
     })
@@ -203,7 +252,7 @@ describe('LoginPage', () => {
 
   it('permite alternar la visibilidad de la contraseña', async () => {
     const user = userEvent.setup()
-    const { service } = createMockService(() => Promise.resolve(DEMO_SESSION))
+    const { service } = createMockService(() => Promise.resolve(SAMPLE_SESSION))
 
     render(
       <LoginPage
@@ -238,7 +287,7 @@ describe('LoginPage', () => {
 
   it('muestra el enlace "¿Olvidaste tu contraseña?" y llama al handler al activarlo', async () => {
     const user = userEvent.setup()
-    const { service } = createMockService(() => Promise.resolve(DEMO_SESSION))
+    const { service } = createMockService(() => Promise.resolve(SAMPLE_SESSION))
     const onNavigateForgotPassword = vi.fn()
 
     render(

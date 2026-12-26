@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-26 — `12-featauth-conectar-página-de-inicio-de-sesión-con-post-apiseguridadlogin` (integración del login con backend — #12)
+
+- **Cliente HTTP centralizado (`src/services/httpClient.ts`):** creado wrapper sobre `fetch` nativo (sin dependencias extra) con `AbortController` para timeout (`10s`), validación de `VITE_API_BASE_URL` y parseo uniforme de errores (`ResponseError` y `violations` de Hibernate Validator).
+- **Integración real de login (`#12`):** sustituido el servicio mock de `src/services/authService.ts` por la llamada real a `POST /api/seguridad/login` (`RequestLogin` / `ResponseLogin`), eliminado el bloque visual de credenciales demo de `LoginPage.tsx` y actualizado `DashboardPage.tsx` para mostrar el nombre real del usuario autenticado.
+- **Sesión y configuración:** añadido `token` (transitorio en cliente hasta la migración a cookie `HttpOnly` de `kovrasoluciones/kauro-seguros#7`) y helper `getAuthToken()` en `src/services/sessionStorage.ts`; creado `.env.example` con `VITE_API_BASE_URL=http://localhost:8080`.
+- **Pruebas:** añadidos `httpClient.test.ts` y `authService.test.ts`, y adaptados `LoginPage.test.tsx` y `App.test.tsx` mockeando `fetch`.
+
 ### 2026-12-24 — `6-featauth-crear-página-de-inicio-de-sesión` (página de inicio de sesión y pruebas con Vitest — #6, #3)
 
 - **Página de inicio de sesión y vistas (`#6`):** implementada `LoginPage.tsx` (validaciones en cliente con `loginValidation.ts`, alternancia de visibilidad de contraseña, opción `"Recordarme"`, estado de carga con bloqueo de envíos duplicados y errores accesibles), junto con las vistas provisionales `DashboardPage.tsx` y `ForgotPasswordPage.tsx` (flujo completo de recuperación pendiente en `#7`).
@@ -37,14 +44,22 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 - **Node.js** (con soporte para módulos ES)
 - **npm**
+- Backend **`kauro-seguros`** accesible en `VITE_API_BASE_URL` (por defecto `http://localhost:8080` en desarrollo)
 
-## Instalación y scripts
+## Instalación, variables de entorno y scripts
 
-Instala las dependencias desde la raíz del repositorio:
+Instala las dependencias desde la raíz del repositorio y configura tu archivo `.env` local a partir de `.env.example`:
 
 ```powershell
 npm install
+Copy-Item .env.example .env
 ```
+
+Variables de entorno (`.env.example`):
+
+| Variable | Valor por defecto (dev) | Uso |
+| :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | `http://localhost:8080` | URL base de la API `kauro-seguros` |
 
 Scripts disponibles en `package.json`:
 
@@ -57,7 +72,7 @@ Scripts disponibles en `package.json`:
 | `npm test` | `vitest run` | Ejecuta la suite de pruebas una sola vez |
 | `npm run test:watch` | `vitest` | Ejecuta Vitest en modo observador |
 
-## Rutas y autenticación (mock)
+## Rutas y autenticación
 
 El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/useAppRoute.ts`), sin dependencias externas:
 
@@ -67,8 +82,9 @@ El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/u
 | `/recuperar-contrasena` | `ForgotPasswordPage` | Pública, vista provisional (flujo funcional en `#7`) |
 | `/dashboard` | `DashboardPage` | Protegida (redirige a `/login` si no hay sesión) |
 
-- **Contratos y servicio simulado:** `AuthService`, `AuthSession`, `AuthUser`, `LoginCredentials` y `AuthError` (`INVALID_CREDENTIALS`, `NETWORK_ERROR`) están definidos en `src/types/auth.ts`. La implementación mock (`createMockAuthService` / `authService`) reside en `src/services/authService.ts` y expone `DEMO_CREDENTIALS` únicamente para el entorno de demostración local.
-- **Gestión de sesión:** `saveSession`, `loadSession` y `clearSession` (`src/services/sessionStorage.ts`) utilizan la clave `kauro.auth.session` en `localStorage` cuando `"Recordarme"` está activo o en `sessionStorage` para sesiones temporales.
+- **Cliente HTTP (`src/services/httpClient.ts`):** wrapper sobre `fetch` nativo con timeout (`10s`), validación de `VITE_API_BASE_URL` y parseo uniforme de errores (`ResponseError`: `codigoDError`/`mensajeDError`, y `Constraint Violation`: `violations` de Hibernate Validator).
+- **Integración con `kauro-seguros`:** `authService.login` (`src/services/authService.ts`) envía `POST /api/seguridad/login` con `LoginRequestDto` (`emailDUsuario`, `passwordDUsuario`) y transforma `LoginResponseDto` (`token`, `nombreDUsuario`, `apellido1DUsuario`, `apellido2DUsuario`) en `AuthSession`.
+- **Gestión de sesión (`src/services/sessionStorage.ts`):** `saveSession`, `loadSession`, `getAuthToken` y `clearSession` usan la clave `kauro.auth.session` en `localStorage` cuando `"Recordarme"` está activo o en `sessionStorage` para sesiones temporales. La persistencia del JWT en cliente es transitoria hasta migrar a refresh token en cookie `HttpOnly` (`kovrasoluciones/kauro-seguros#7`).
 
 ## Estructura del proyecto
 
@@ -96,7 +112,10 @@ kauro-seguros-web/
 │   ├── hooks/
 │   │   └── useAppRoute.ts
 │   ├── services/
+│   │   ├── authService.test.ts
 │   │   ├── authService.ts
+│   │   ├── httpClient.test.ts
+│   │   ├── httpClient.ts
 │   │   └── sessionStorage.ts
 │   ├── test/
 │   │   └── setup.ts
@@ -107,6 +126,7 @@ kauro-seguros-web/
 │   ├── App.tsx
 │   ├── index.css
 │   └── main.tsx
+├── .env.example
 ├── .gitignore
 ├── .oxlintrc.json
 ├── index.html
