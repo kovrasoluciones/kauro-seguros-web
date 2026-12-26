@@ -126,6 +126,35 @@ describe('LoginPage', () => {
     },
   )
 
+  it('muestra ambos errores y enfoca el primer campo inválido cuando correo y contraseña están vacíos', async () => {
+    const user = userEvent.setup()
+    const { service, loginMock } = createMockService(() => Promise.resolve(SAMPLE_SESSION))
+    const onLoginSuccess = vi.fn()
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={onLoginSuccess}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    const emailInput = screen.getByLabelText('Correo electrónico')
+    const passwordInput = screen.getByLabelText('Contraseña')
+
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    const alerts = screen.getAllByRole('alert')
+    expect(alerts).toHaveLength(2)
+    expect(alerts[0]).toHaveTextContent('El correo electrónico es obligatorio')
+    expect(alerts[1]).toHaveTextContent('La contraseña es obligatoria')
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true')
+    expect(emailInput).toHaveFocus()
+    expect(loginMock).not.toHaveBeenCalled()
+    expect(onLoginSuccess).not.toHaveBeenCalled()
+  })
+
   it('muestra estado de carga y evita envíos duplicados mientras resuelve la autenticación', async () => {
     const user = userEvent.setup()
     const deferred = createDeferredPromise<AuthSession>()
@@ -215,6 +244,35 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(error.message)
+    expect(loginMock).toHaveBeenCalledTimes(1)
+    expect(emailInput).toHaveValue('usuario@kauroseguros.es')
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled()
+    expect(onLoginSuccess).not.toHaveBeenCalled()
+  })
+
+  it('muestra error genérico ante un rechazo inesperado distinto de AuthError', async () => {
+    const user = userEvent.setup()
+    const { service, loginMock } = createMockService(() =>
+      Promise.reject(new Error('Fallo inesperado')),
+    )
+    const onLoginSuccess = vi.fn()
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={onLoginSuccess}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    const emailInput = screen.getByLabelText('Correo electrónico')
+    await user.type(emailInput, 'usuario@kauroseguros.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClavePrueba1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo iniciar sesión en este momento. Inténtalo de nuevo.',
+    )
     expect(loginMock).toHaveBeenCalledTimes(1)
     expect(emailInput).toHaveValue('usuario@kauroseguros.es')
     expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeEnabled()

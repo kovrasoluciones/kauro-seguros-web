@@ -29,21 +29,36 @@ function isValidSession(value: unknown): value is AuthSession {
   )
 }
 
-function readFromStorage(storage: Storage): AuthSession | null {
+function safeRemoveItem(storage: Storage): void {
   try {
-    const raw = storage.getItem(SESSION_STORAGE_KEY)
-    if (!raw) {
-      return null
-    }
+    storage.removeItem(SESSION_STORAGE_KEY)
+  } catch {
+    // Ignorar errores de almacenamiento
+  }
+}
 
+function readFromStorage(storage: Storage): AuthSession | null {
+  let raw: string | null
+  try {
+    raw = storage.getItem(SESSION_STORAGE_KEY)
+  } catch {
+    return null
+  }
+
+  if (!raw) {
+    return null
+  }
+
+  try {
     const parsed: unknown = JSON.parse(raw)
     if (!isValidSession(parsed)) {
-      storage.removeItem(SESSION_STORAGE_KEY)
+      safeRemoveItem(storage)
       return null
     }
 
     return parsed
   } catch {
+    safeRemoveItem(storage)
     return null
   }
 }
@@ -73,10 +88,6 @@ export function getAuthToken(): string | null {
 }
 
 export function clearSession(): void {
-  try {
-    window.localStorage.removeItem(SESSION_STORAGE_KEY)
-    window.sessionStorage.removeItem(SESSION_STORAGE_KEY)
-  } catch {
-    // Ignorar errores de almacenamiento
-  }
+  safeRemoveItem(window.localStorage)
+  safeRemoveItem(window.sessionStorage)
 }
