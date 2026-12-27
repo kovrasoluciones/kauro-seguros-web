@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-27 — `5-choresetup-ajustar-idioma-html-reforzar-gitignore-y-mejorar-seguridada11y-del-scaffold` (idioma HTML, .gitignore y limpieza del scaffold inicial — #5)
+
+- **Idioma HTML (`index.html`):** cambiado `<html lang="en">` a `<html lang="es">`.
+- **Reglas de `.gitignore`:** añadidas `.env.*` (con excepción `!.env.example`) y `nbproject/` (sustituyendo `/nbproject/private/`).
+- **Limpieza del scaffold inicial de Vite:** eliminados los activos y estilos sin uso (`src/App.css`, `public/icons.svg`, `src/assets/hero.png`, `src/assets/react.svg` y `src/assets/vite.svg`); se mantiene `public/favicon.svg`. Los enlaces externos con `target="_blank"` y la vista inicial `#next-steps` ya se habían retirado en `#6`.
+- **Verificación:** `git check-ignore -v` (ignora `.env.local` y `nbproject/`, permite `.env.example`), `npm run lint` (0 warnings / 0 errors), `npm test` (`6 passed (6)`, `64 passed (64)`) y `npm run build` (`tsc -b && vite build`, correcto).
+
 ### 2026-12-27 — `4-chorelint-habilitar-análisis-type-aware-en-oxlint` (análisis type-aware en Oxlint — #4)
 
 - **Dependencia de análisis con tipos (`package.json`):** añadido `oxlint-tsgolint` (`^7.1.2000`) como `devDependency` requerida por Oxlint (`1.99.0`) para ejecutar reglas type-aware.
@@ -106,13 +113,8 @@ El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/u
 ```text
 kauro-seguros-web/
 ├── public/
-│   ├── favicon.svg
-│   └── icons.svg
+│   └── favicon.svg
 ├── src/
-│   ├── assets/
-│   │   ├── hero.png
-│   │   ├── react.svg
-│   │   └── vite.svg
 │   ├── features/
 │   │   ├── auth/
 │   │   │   ├── ForgotPasswordPage.tsx
@@ -137,7 +139,6 @@ kauro-seguros-web/
 │   │   └── setup.ts
 │   ├── types/
 │   │   └── auth.ts
-│   ├── App.css
 │   ├── App.test.tsx
 │   ├── App.tsx
 │   ├── index.css
