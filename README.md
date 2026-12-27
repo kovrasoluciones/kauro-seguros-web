@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-27 — `4-chorelint-habilitar-análisis-type-aware-en-oxlint` (análisis type-aware en Oxlint — #4)
+
+- **Dependencia de análisis con tipos (`package.json`):** añadido `oxlint-tsgolint` (`^7.1.2000`) como `devDependency` requerida por Oxlint (`1.99.0`) para ejecutar reglas type-aware.
+- **Configuración (`.oxlintrc.json`):** habilitado `"options": { "typeAware": true }` manteniendo los plugins `react`, `typescript` y `oxc`.
+- **Resultado:** no se requirieron cambios en código fuente ni en pruebas; Oxlint pasa de 116 a 131 reglas activas con 0 advertencias y 0 errores.
+- **Verificación:** `npm run lint` (`oxlint`, 131 reglas, 0 warnings / 0 errors en 19 ficheros), `npm test` (`6 passed (6)`, `64 passed (64)`) y `npm run build` (`tsc -b && vite build`, correcto).
+
 ### 2026-12-26 — `10-testauth-ampliar-cobertura-unitaria-de-sessionstorage-authservice-y-casos-borde-de-loginpage` (cobertura unitaria de servicios de autenticación y casos borde del login — #10)
 
 - **Persistencia de sesión (`src/services/sessionStorage.ts`):** corregido `readFromStorage` para eliminar también la clave `kauro.auth.session` cuando contiene JSON corrupto (mediante el helper `safeRemoveItem`), y refactorizado `clearSession` para aislar errores entre `localStorage` y `sessionStorage`.
@@ -41,6 +48,7 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 | Vite | `^8.4.5` | Servidor de desarrollo (HMR) y empaquetador |
 | `@vitejs/plugin-react` | `^6.3.1` | Integración de React con Vite |
 | Oxlint | `^1.98.0` | Linter / análisis estático |
+| `oxlint-tsgolint` | `^7.1.2000` | Motor de reglas type-aware para Oxlint |
 | Vitest | `^5.1.2` | Runner de pruebas automatizadas |
 | `jsdom` | `^31.3.0` | Entorno DOM para pruebas |
 | `@testing-library/react` | `^16.3.3` | Utilidades de renderizado y consulta para React |
@@ -149,6 +157,6 @@ kauro-seguros-web/
 
 ## Calidad de código
 
-- **Oxlint (`.oxlintrc.json`):** plugins `react`, `typescript` y `oxc`, con las reglas `react/rules-of-hooks` (`error`) y `react/only-export-components` (`warn`, `allowConstantExport: true`).
+- **Oxlint (`.oxlintrc.json`):** plugins `react`, `typescript` y `oxc` con `"options": { "typeAware": true }` (vía `oxlint-tsgolint`) y las reglas `react/rules-of-hooks` (`error`) y `react/only-export-components` (`warn`, `allowConstantExport: true`).
 - **TypeScript (`tsconfig.app.json` y `tsconfig.node.json`):** comprobaciones estrictas habilitadas (`noEmit`, `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax`).
 - **Vitest + Testing Library (`vite.config.ts` y `src/test/setup.ts`):** entorno `jsdom`, matchers de `@testing-library/jest-dom/vitest` y limpieza automática con `cleanup()` en `afterEach`.
