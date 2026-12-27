@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { authService } from './services/authService'
 
 const SESSION_STORAGE_KEY = 'kauro.auth.session'
 
@@ -156,5 +157,69 @@ describe('App - flujo de autenticación integrado con API', () => {
     await waitFor(() => {
       expect(window.location.pathname).toBe('/login')
     })
+  })
+
+  it('muestra estado de carga y evita múltiples llamadas al cerrar sesión', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(mockJsonResponse(VALID_LOGIN_RESPONSE, 200))
+
+    let resolveLogout!: () => void
+    const logoutPromise = new Promise<void>((resolve) => {
+      resolveLogout = resolve
+    })
+    const logoutSpy = vi.spyOn(authService, 'logout').mockReturnValue(logoutPromise)
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    await screen.findByRole('heading', { name: 'Bienvenido al área privada' })
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+
+    const loadingLogoutButton = screen.getByRole('button', { name: 'Cerrando sesión...' })
+    expect(loadingLogoutButton).toBeDisabled()
+    expect(loadingLogoutButton).toHaveAttribute('aria-busy', 'true')
+
+    await user.click(loadingLogoutButton)
+    expect(logoutSpy).toHaveBeenCalledTimes(1)
+
+    resolveLogout()
+
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
+    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+    expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  })
+
+  it('renderiza el isotipo de marca como decorativo en login, recuperación y dashboard', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(mockJsonResponse(VALID_LOGIN_RESPONSE, 200))
+
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+
+    const loginMarks = container.querySelectorAll('svg.brand-mark')
+    expect(loginMarks.length).toBeGreaterThanOrEqual(1)
+    loginMarks.forEach((svg) => {
+      expect(svg).toHaveAttribute('aria-hidden', 'true')
+    })
+
+    await user.click(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' }))
+    const forgotMarks = container.querySelectorAll('svg.brand-mark')
+    expect(forgotMarks.length).toBeGreaterThanOrEqual(1)
+    forgotMarks.forEach((svg) => {
+      expect(svg).toHaveAttribute('aria-hidden', 'true')
+    })
+
+    await user.click(screen.getByRole('link', { name: 'Volver al inicio de sesión' }))
+    await user.type(screen.getByLabelText('Correo electrónico'), 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    await screen.findByRole('heading', { name: 'Bienvenido al área privada' })
+    const dashboardMark = container.querySelector('svg.dashboard-brand-mark')
+    expect(dashboardMark).not.toBeNull()
+    expect(dashboardMark).toHaveAttribute('aria-hidden', 'true')
   })
 })

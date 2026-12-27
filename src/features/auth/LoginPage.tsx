@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FormEvent, MouseEvent } from 'react'
+import { BrandMark } from '../../components/BrandMark'
 import { authService } from '../../services/authService'
 import { AuthError } from '../../types/auth'
 import type { AuthService, AuthSession } from '../../types/auth'
@@ -91,10 +92,7 @@ export function LoginPage({
             <section className="auth-brand-panel" aria-label="Kauro Seguros">
                 <div className="auth-brand-content">
                     <div className="brand-lockup">
-                        <svg className="brand-mark" viewBox="0 0 40 40" width="40" height="40" fill="none" aria-hidden="true">
-                            <path d="M20 3L6 8.6V18.8C6 27.6 12 34.4 20 37C28 34.4 34 27.6 34 18.8V8.6L20 3Z" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
-                            <path d="M14.5 20.5L18.2 24.2L26 16" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
+                        <BrandMark />
                         <span className="brand-name">Kauro Seguros</span>
                     </div>
                     <h2 className="auth-brand-title">Tu protección, siempre bajo control</h2>
@@ -111,10 +109,7 @@ export function LoginPage({
             <section className="auth-form-panel" aria-labelledby="login-heading">
                 <div className="auth-card">
                     <div className="auth-mobile-brand" aria-hidden="true">
-                        <svg className="brand-mark" viewBox="0 0 40 40" width="32" height="32" fill="none">
-                            <path d="M20 3L6 8.6V18.8C6 27.6 12 34.4 20 37C28 34.4 34 27.6 34 18.8V8.6L20 3Z" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
-                            <path d="M14.5 20.5L18.2 24.2L26 16" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
+                        <BrandMark size={32} fillOpacity={0.14} />
                         <span className="brand-name">Kauro Seguros</span>
                     </div>
                     <header className="auth-header">

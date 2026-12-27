@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-27 — `9-refactorauth-añadir-estado-de-carga-en-cierre-de-sesión-extraer-marca-compartida-y-limpiar-css` (estado de carga en logout, BrandMark compartido y limpieza CSS — #9)
+
+- **Prevención de doble envío en cierre de sesión (`App.tsx`, `DashboardPage.tsx`, `DashboardPage.css`):** añadido estado `isLoggingOut` (con guarda `useRef`) que deshabilita el botón `"Cerrar sesión"`, expone `aria-busy="true"` y muestra `"Cerrando sesión..."` hasta completar `authService.logout()`.
+- **Componente de marca compartido (`src/components/BrandMark.tsx`):** extraído el isotipo SVG decorativo (`aria-hidden="true"`) y reutilizado en `LoginPage.tsx`, `ForgotPasswordPage.tsx` y `DashboardPage.tsx`.
+- **Limpieza CSS (`src/features/auth/LoginPage.css`):** eliminada la declaración redundante `text-decoration: none` de `.password-toggle`.
+- **Pruebas y verificación:** ampliado `src/App.test.tsx` con tests para el estado de carga/no-duplicación de logout y accesibilidad decorativa de `BrandMark`; `npm test` (`6 passed (6)`, `66 passed (66)`), `npm run lint` (`oxlint`, 131 reglas type-aware, 0 warnings / 0 errors) y `npm run build` (`tsc -b && vite build`, correcto).
+
 ### 2026-12-27 — `5-choresetup-ajustar-idioma-html-reforzar-gitignore-y-mejorar-seguridada11y-del-scaffold` (idioma HTML, .gitignore y limpieza del scaffold inicial — #5)
 
 - **Idioma HTML (`index.html`):** cambiado `<html lang="en">` a `<html lang="es">`.
@@ -115,6 +122,8 @@ kauro-seguros-web/
 ├── public/
 │   └── favicon.svg
 ├── src/
+│   ├── components/
+│   │   └── BrandMark.tsx
 │   ├── features/
 │   │   ├── auth/
 │   │   │   ├── ForgotPasswordPage.tsx
