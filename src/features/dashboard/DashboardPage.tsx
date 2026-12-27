@@ -1,9 +1,11 @@
+import { BrandMark } from '../../components/BrandMark'
 import type { AuthSession } from '../../types/auth'
 import './DashboardPage.css'
 
 export interface DashboardPageProps {
     session: AuthSession
     onLogout: () => void
+    isLoggingOut?: boolean
 }
 
 const PLACEHOLDER_MODULES = [
@@ -24,17 +26,14 @@ const PLACEHOLDER_MODULES = [
     },
 ] as const
 
-export function DashboardPage({ session, onLogout }: DashboardPageProps) {
+export function DashboardPage({ session, onLogout, isLoggingOut = false }: DashboardPageProps) {
     const sessionBadgeLabel = session.rememberMe ? 'Sesión persistente ("Recordarme" activado)' : 'Sesión temporal'
     return (
         <div className="dashboard-shell">
             <header className="dashboard-header">
                 <div className="dashboard-header-inner">
                     <div className="dashboard-brand">
-                        <svg className="dashboard-brand-mark" viewBox="0 0 40 40" width="32" height="32" fill="none" aria-hidden="true">
-                            <path d="M20 3L6 8.6V18.8C6 27.6 12 34.4 20 37C28 34.4 34 27.6 34 18.8V8.6L20 3Z" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/>
-                            <path d="M14.5 20.5L18.2 24.2L26 16" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-                        </svg>
+                        <BrandMark size={32} className="dashboard-brand-mark" fillOpacity={0.14} />
                         <span className="dashboard-brand-name">Kauro Seguros</span>
                     </div>
                     <div className="dashboard-user-actions">
@@ -42,8 +41,14 @@ export function DashboardPage({ session, onLogout }: DashboardPageProps) {
                             <span className="dashboard-user-name">{session.user.name}</span>
                             <span className="dashboard-user-email">{session.user.email}</span>
                         </div>
-                        <button type="button" className="dashboard-logout" onClick={onLogout}>
-                            Cerrar sesión
+                        <button
+                            type="button"
+                            className="dashboard-logout"
+                            onClick={onLogout}
+                            disabled={isLoggingOut}
+                            aria-busy={isLoggingOut}
+                        >
+                            {isLoggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
                         </button>
                     </div>
                 </div>

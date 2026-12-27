@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
 import { LoginPage } from './features/auth/LoginPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
@@ -9,6 +9,8 @@ import type { AuthSession } from './types/auth'
 
 function App() {
     const [session, setSession] = useState<AuthSession | null>(() => loadSession())
+    const [isLoggingOut, setIsLoggingOut] = useState(false)
+    const isLoggingOutRef = useRef(false)
     const { route, navigate } = useAppRoute()
 
     useEffect(() => {
@@ -29,17 +31,30 @@ function App() {
     )
 
     const handleLogout = useCallback(async () => {
+        if (isLoggingOutRef.current) {
+            return
+        }
+        isLoggingOutRef.current = true
+        setIsLoggingOut(true)
         try {
             await authService.logout()
         } finally {
             clearSession()
             setSession(null)
+            setIsLoggingOut(false)
+            isLoggingOutRef.current = false
             navigate('/login', { replace: true })
         }
     }, [navigate])
 
     if (session !== null) {
-        return <DashboardPage session={session} onLogout={handleLogout} />
+        return (
+            <DashboardPage
+                session={session}
+                onLogout={handleLogout}
+                isLoggingOut={isLoggingOut}
+            />
+        )
     }
 
     if (route === '/recuperar-contrasena') {
