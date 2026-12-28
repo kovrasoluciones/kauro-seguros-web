@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-28 — `23-featseguridad-implementar-módulo-de-seguridad-y-alta-de-roles-en-el-dashboard` (módulo de Seguridad y alta de roles — #23)
+
+- **Control de acceso en UI por claim `groups` (`src/utils/jwt.ts`):** añadida decodificación Base64URL segura del payload JWT (UTF-8, tolerante a tokens malformados) y los helpers `extractJwtGroups`, `hasAnyRole` y `canAccessSecurityModule` para `ROLBYADMIN` y `ROLGESSEGU`.
+- **Navegación y ruta protegida `/seguridad` (`useAppRoute.ts`, `App.tsx`, `DashboardPage.tsx`, `AppHeader.tsx`):** extraído el encabezado privado compartido (`AppHeader`), habilitada la tarjeta activa `"Seguridad"` en el dashboard solo para roles autorizados y protegida la ruta `/seguridad` redirigiendo a `/login` sin sesión o a `/dashboard` sin permiso.
+- **Alta real de roles (`src/types/roles.ts`, `src/services/rolesService.ts`, `src/features/security/`):** implementada `SecurityPage` con validación en cliente (`roleValidation.ts`: código de 10 caracteres sin espacios, descripción 3–255), foco accesible en el primer campo inválido, bloqueo de doble envío, envío de `Authorization: Bearer <token>` a `POST /api/seguridad/persistrol` y manejo de errores `400`/`401`/`403`/`409` (`SEGUR00005`)/`500`/red/timeout.
+- **Pruebas y verificación:** añadidos `jwt.test.ts`, `rolesService.test.ts`, `roleValidation.test.ts`, `SecurityPage.test.tsx` e integraciones en `App.test.tsx`; `npm test` (`10 passed (10)`, `98 passed (98)`), `npm run lint` (`oxlint`, 131 reglas type-aware, 0 warnings / 0 errors en 30 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, correcto).
+
 ### 2026-12-27 — `9-refactorauth-añadir-estado-de-carga-en-cierre-de-sesión-extraer-marca-compartida-y-limpiar-css` (estado de carga en logout, BrandMark compartido y limpieza CSS — #9)
 
 - **Prevención de doble envío en cierre de sesión (`App.tsx`, `DashboardPage.tsx`, `DashboardPage.css`):** añadido estado `isLoggingOut` (con guarda `useRef`) que deshabilita el botón `"Cerrar sesión"`, expone `aria-busy="true"` y muestra `"Cerrando sesión..."` hasta completar `authService.logout()`.
@@ -110,9 +117,11 @@ El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/u
 | `/login` | `LoginPage` | Pública (redirige a `/dashboard` si ya hay sesión) |
 | `/recuperar-contrasena` | `ForgotPasswordPage` | Pública, vista provisional (flujo funcional en `#7`) |
 | `/dashboard` | `DashboardPage` | Protegida (redirige a `/login` si no hay sesión) |
+| `/seguridad` | `SecurityPage` | Protegida (requiere sesión y rol `ROLBYADMIN` o `ROLGESSEGU` en el claim `groups` del JWT; redirige a `/login` o `/dashboard`) |
 
 - **Cliente HTTP (`src/services/httpClient.ts`):** wrapper sobre `fetch` nativo con timeout (`10s`), validación de `VITE_API_BASE_URL` y parseo uniforme de errores (`ResponseError`: `codigoDError`/`mensajeDError`, y `Constraint Violation`: `violations` de Hibernate Validator).
-- **Integración con `kauro-seguros`:** `authService.login` (`src/services/authService.ts`) envía `POST /api/seguridad/login` con `LoginRequestDto` (`emailDUsuario`, `passwordDUsuario`) y transforma `LoginResponseDto` (`token`, `nombreDUsuario`, `apellido1DUsuario`, `apellido2DUsuario`) en `AuthSession`.
+- **Integración con `kauro-seguros`:** `authService.login` (`src/services/authService.ts`) envía `POST /api/seguridad/login` con `LoginRequestDto` (`emailDUsuario`, `passwordDUsuario`) y transforma `LoginResponseDto` (`token`, `nombreDUsuario`, `apellido1DUsuario`, `apellido2DUsuario`) en `AuthSession`. `rolesService.createRole` (`src/services/rolesService.ts`) envía `POST /api/seguridad/persistrol` con `Authorization: Bearer <token>` y mapea errores `400`, `401`, `403`, `409` (`SEGUR00005`), `500`, red y timeout a `RoleError`.
+- **Utilidad JWT (`src/utils/jwt.ts`):** lee el claim `groups` del JWT en cliente únicamente para UX y navegación; la autorización real se aplica en el backend.
 - **Gestión de sesión (`src/services/sessionStorage.ts`):** `saveSession`, `loadSession`, `getAuthToken` y `clearSession` usan la clave `kauro.auth.session` en `localStorage` cuando `"Recordarme"` está activo o en `sessionStorage` para sesiones temporales. La persistencia del JWT en cliente es transitoria hasta migrar a refresh token en cookie `HttpOnly` (`kovrasoluciones/kauro-seguros#7`).
 
 ## Estructura del proyecto
@@ -123,6 +132,7 @@ kauro-seguros-web/
 │   └── favicon.svg
 ├── src/
 │   ├── components/
+│   │   ├── AppHeader.tsx
 │   │   └── BrandMark.tsx
 │   ├── features/
 │   │   ├── auth/
@@ -132,9 +142,15 @@ kauro-seguros-web/
 │   │   │   ├── LoginPage.tsx
 │   │   │   ├── loginValidation.test.ts
 │   │   │   └── loginValidation.ts
-│   │   └── dashboard/
-│   │       ├── DashboardPage.css
-│   │       └── DashboardPage.tsx
+│   │   ├── dashboard/
+│   │   │   ├── DashboardPage.css
+│   │   │   └── DashboardPage.tsx
+│   │   └── security/
+│   │       ├── roleValidation.test.ts
+│   │       ├── roleValidation.ts
+│   │       ├── SecurityPage.css
+│   │       ├── SecurityPage.test.tsx
+│   │       └── SecurityPage.tsx
 │   ├── hooks/
 │   │   └── useAppRoute.ts
 │   ├── services/
@@ -142,12 +158,18 @@ kauro-seguros-web/
 │   │   ├── authService.ts
 │   │   ├── httpClient.test.ts
 │   │   ├── httpClient.ts
+│   │   ├── rolesService.test.ts
+│   │   ├── rolesService.ts
 │   │   ├── sessionStorage.test.ts
 │   │   └── sessionStorage.ts
 │   ├── test/
 │   │   └── setup.ts
 │   ├── types/
-│   │   └── auth.ts
+│   │   ├── auth.ts
+│   │   └── roles.ts
+│   ├── utils/
+│   │   ├── jwt.test.ts
+│   │   └── jwt.ts
 │   ├── App.test.tsx
 │   ├── App.tsx
 │   ├── index.css

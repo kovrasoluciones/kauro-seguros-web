@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type AppRoute = '/login' | '/dashboard' | '/recuperar-contrasena'
+export type AppRoute = '/login' | '/dashboard' | '/seguridad' | '/recuperar-contrasena'
 
 export interface NavigateOptions {
     replace?: boolean
@@ -9,6 +9,9 @@ export interface NavigateOptions {
 export function normalizeRoute(pathname: string): AppRoute {
     if (pathname === '/dashboard') {
         return '/dashboard'
+    }
+    if (pathname === '/seguridad') {
+        return '/seguridad'
     }
     if (pathname === '/recuperar-contrasena') {
         return '/recuperar-contrasena'
