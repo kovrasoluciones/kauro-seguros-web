@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig({
+  appType: 'spa',
   plugins: [react()],
   test: {
     environment: 'jsdom',

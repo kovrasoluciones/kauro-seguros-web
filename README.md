@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-28 — `11-choreauth-preparar-cliente-http-seguro-retirada-de-mock-demo-y-fallback-spa-para-producción` (cliente HTTP seguro, retirada de mock demo y fallback SPA — #11)
+
+- **Cliente HTTP preparado para producción (`src/services/httpClient.ts`):** añadida opción `credentials?: RequestCredentials` (a nivel de cliente y por petición) para la futura integración con cookies `HttpOnly` (`#17`), y reforzada `resolveApiBaseUrl` para rechazar URLs malformadas (`http://` sin host, espacios en blanco o segmentos literales `undefined`/`null`).
+- **Fallback SPA para recargas directas (`vite.config.ts`, `public/_redirects`, `deploy/nginx.conf`):** explicitado `appType: 'spa'`, creado `_redirects` (`/* /index.html 200`, copiado a `dist/`) y plantilla de Nginx con `try_files $uri $uri/ /index.html;`, caché inmutable para `/assets/`, `no-cache` en `index.html` y cabeceras base de seguridad.
+- **Documentación y verificación de producción:** añadida la sección *Despliegue en producción, fallback SPA y sesión segura* en `README.md` (confirmando además que `DEMO_CREDENTIALS` y las contraseñas demo ya se retiraron en `#12` y no aparecen en el bundle `dist/`).
+- **Pruebas y verificación:** añadidos `src/hooks/useAppRoute.test.ts`, casos de URL/credenciales en `httpClient.test.ts` y recarga directa en `/recuperar-contrasena` en `App.test.tsx`; `npm test` (`14 passed (14)`, `141 passed (141)`), `npm run lint` (`oxlint`, 131 reglas type-aware, 0 warnings / 0 errors en 39 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 334ms`, `dist/_redirects` generado y 0 referencias demo en el bundle).
+
 ### 2026-12-28 — `7-featauth-implementar-flujo-de-recuperación-de-contraseña` (flujo de recuperación de contraseña — #7)
 
 - **Recuperación de contraseña funcional (`ForgotPasswordPage.tsx`, `LoginPage.css`):** sustituida la vista provisional de `/recuperar-contrasena` por el formulario de solicitud con validación reutilizada (`validateEmail`), foco accesible en caso de error, bloqueo de doble envío (`useRef` + `aria-busy`), confirmación genérica contra enumeración de usuarios (`role="status"`) y manejo de errores técnicos conservando el correo.
@@ -134,13 +141,34 @@ El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/u
 - **Cliente HTTP (`src/services/httpClient.ts`):** wrapper sobre `fetch` nativo con timeout (`10s`), validación de `VITE_API_BASE_URL` y parseo uniforme de errores (`ResponseError`: `codigoDError`/`mensajeDError`, y `Constraint Violation`: `violations` de Hibernate Validator).
 - **Integración con `kauro-seguros`:** `authService.login` (`src/services/authService.ts`) envía `POST /api/seguridad/login` con `LoginRequestDto` (`emailDUsuario`, `passwordDUsuario`) y transforma `LoginResponseDto` (`token`, `nombreDUsuario`, `apellido1DUsuario`, `apellido2DUsuario`) en `AuthSession`. `rolesService.createRole` (`src/services/rolesService.ts`) envía `POST /api/seguridad/persistrol` con `Authorization: Bearer <token>` y mapea errores `400`, `401`, `403`, `409` (`SEGUR00005`), `500`, red y timeout a `RoleError`. `usersService.createUser` (`src/services/usersService.ts`) envía `POST /api/seguridad/persistusuario` con `Authorization: Bearer <token>` (sin exponer ni almacenar la contraseña fuera del formulario) y mapea errores `400`, `401`, `403`, `409` (`SEGUR00006`), `500`, red y timeout a `UserError`.
 - **Utilidad JWT (`src/utils/jwt.ts`):** lee el claim `groups` del JWT en cliente únicamente para UX y navegación; la autorización real se aplica en el backend.
-- **Gestión de sesión (`src/services/sessionStorage.ts`):** `saveSession`, `loadSession`, `getAuthToken` y `clearSession` usan la clave `kauro.auth.session` en `localStorage` cuando `"Recordarme"` está activo o en `sessionStorage` para sesiones temporales. La persistencia del JWT en cliente es transitoria hasta migrar a refresh token en cookie `HttpOnly` (`kovrasoluciones/kauro-seguros#7`).
+- **Gestión de sesión (`src/services/sessionStorage.ts`):** `saveSession`, `loadSession`, `getAuthToken` y `clearSession` usan la clave `kauro.auth.session` en `localStorage` cuando `"Recordarme"` está activo o en `sessionStorage` para sesiones temporales. La persistencia del JWT en cliente es transitoria hasta migrar a refresh token en cookie `HttpOnly` (`kovrasoluciones/kauro-seguros#7` / `#17`).
+
+## Despliegue en producción, fallback SPA y sesión segura
+
+- **Variables de entorno obligatorias:** define `VITE_API_BASE_URL` en el build de producción usando **HTTPS** (p. ej. `https://api.kauroseguros.es`). En producción no existe fallback local: si falta o contiene valores inválidos (`undefined`, `null`, espacios o URL sin host), `httpClient` lanza `CONFIG_ERROR` controlado antes de invocar `fetch`.
+- **Fallback SPA (`/* -> /index.html`):** necesario para evitar errores `404` al recargar directamente `/login`, `/dashboard`, `/recuperar-contrasena` o `/seguridad`:
+  - **Netlify / Cloudflare Pages / Render:** incluido automáticamente en `public/_redirects` (`/* /index.html 200`), copiado a `dist/_redirects` al ejecutar `npm run build`.
+  - **Nginx / Docker:** plantilla lista en `deploy/nginx.conf` con `try_files $uri $uri/ /index.html;`, caché inmutable en `/assets/`, `Cache-Control: no-cache` en `index.html` y cabeceras `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy`.
+  - **Apache (`.htaccess`):** si se despliega en Apache, añade:
+
+    ```apache
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ /index.html [L]
+    ```
+
+- **Modelo de sesión objetivo:** el backend (`kovrasoluciones/kauro-seguros#7`) emite el refresh token en cookie `HttpOnly; SameSite=Lax; Secure; Path=/api/seguridad`. El cliente HTTP ya soporta `credentials: 'include'` (a nivel global o por petición) para la migración planificada en `#17`, donde el access token JWT pasará a mantenerse solo en memoria en lugar de `localStorage`/`sessionStorage`.
+- **Ausencia de credenciales demo:** `DEMO_CREDENTIALS` y el bloque visual de prueba se retiraron en `#12` y el bundle generado en `dist/` no contiene contraseñas de demostración.
 
 ## Estructura del proyecto
 
 ```text
 kauro-seguros-web/
+├── deploy/
+│   └── nginx.conf
 ├── public/
+│   ├── _redirects
 │   └── favicon.svg
 ├── src/
 │   ├── components/
@@ -169,6 +197,7 @@ kauro-seguros-web/
 │   │       ├── userValidation.test.ts
 │   │       └── userValidation.ts
 │   ├── hooks/
+│   │   ├── useAppRoute.test.ts
 │   │   └── useAppRoute.ts
 │   ├── services/
 │   │   ├── authService.test.ts

@@ -18,6 +18,7 @@ export interface HttpRequestOptions {
     token?: string | null
     headers?: Record<string, string>
     timeoutMs?: number
+    credentials?: RequestCredentials
 }
 
 export interface HttpClient {
@@ -33,6 +34,7 @@ export interface HttpClientConfig {
     timeoutMs?: number
     fetchImpl?: typeof fetch
     isDev?: boolean
+    credentials?: RequestCredentials
 }
 
 const DEFAULT_DEV_API_BASE_URL = 'http://localhost:8080'
@@ -79,11 +81,39 @@ export function resolveApiBaseUrl(rawBaseUrl?: string, isDev = false): string {
         )
     }
 
-    if (
-        !trimmed.startsWith('http://') &&
-        !trimmed.startsWith('https://') &&
-        !trimmed.startsWith('/')
-    ) {
+    const isHttpUrl = trimmed.startsWith('http://') || trimmed.startsWith('https://')
+    const isRelativePath = trimmed.startsWith('/')
+
+    if (!isHttpUrl && !isRelativePath) {
+        throw new HttpError(
+            0,
+            'CONFIG_ERROR',
+            'La URL base de la API (VITE_API_BASE_URL) tiene un formato inválido.',
+        )
+    }
+
+    if (/\s/.test(trimmed)) {
+        throw new HttpError(
+            0,
+            'CONFIG_ERROR',
+            'La URL base de la API (VITE_API_BASE_URL) tiene un formato inválido.',
+        )
+    }
+
+    if (isHttpUrl) {
+        try {
+            const parsed = new URL(trimmed)
+            if (parsed.hostname === '') {
+                throw new Error('empty hostname')
+            }
+        } catch {
+            throw new HttpError(
+                0,
+                'CONFIG_ERROR',
+                'La URL base de la API (VITE_API_BASE_URL) tiene un formato inválido.',
+            )
+        }
+    } else if (/(^|\/)(undefined|null)(\/|$)/.test(trimmed)) {
         throw new HttpError(
             0,
             'CONFIG_ERROR',
@@ -210,12 +240,15 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
                 headers.Authorization = `Bearer ${options.token}`
             }
 
+            const credentials = options?.credentials ?? config?.credentials
+
             try {
                 const response = await fetchFn(url, {
                     method: 'POST',
                     headers,
                     body: body === undefined ? undefined : JSON.stringify(body),
                     signal: controller.signal,
+                    ...(credentials ? { credentials } : {}),
                 })
 
                 const rawText = await response.text()
