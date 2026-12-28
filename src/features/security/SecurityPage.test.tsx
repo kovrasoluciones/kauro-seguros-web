@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AuthSession } from '../../types/auth'
 import { RoleError } from '../../types/roles'
 import type { CreateRoleResponseDto, RolesService } from '../../types/roles'
+import { UserError } from '../../types/users'
+import type { CreateUserResponseDto, UsersService } from '../../types/users'
 import { SecurityPage } from './SecurityPage'
 
 const MOCK_SESSION: AuthSession = {
@@ -221,5 +223,298 @@ describe('SecurityPage', () => {
 
         await user.click(screen.getByRole('link', { name: 'Volver al dashboard' }))
         expect(onBackToDashboard).toHaveBeenCalledTimes(1)
+    })
+
+    it('permite alternar entre Alta de roles y Alta de usuarios desde el menú de acciones', async () => {
+        const user = userEvent.setup()
+
+        render(
+            <SecurityPage
+                session={MOCK_SESSION}
+                onBackToDashboard={vi.fn()}
+                onLogout={vi.fn()}
+                service={{ createRole: vi.fn() }}
+                userService={{ createUser: vi.fn() }}
+            />,
+        )
+
+        const rolesButton = screen.getByRole('button', { name: /Alta de roles/i })
+        const usersButton = screen.getByRole('button', { name: /Alta de usuarios/i })
+
+        expect(rolesButton).toHaveAttribute('aria-current', 'page')
+        expect(usersButton).not.toHaveAttribute('aria-current')
+        expect(screen.getByRole('heading', { name: 'Alta de rol' })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Alta de usuario' })).not.toBeInTheDocument()
+
+        await user.click(usersButton)
+        expect(usersButton).toHaveAttribute('aria-current', 'page')
+        expect(rolesButton).not.toHaveAttribute('aria-current')
+        expect(screen.getByRole('heading', { name: 'Alta de usuario' })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Alta de rol' })).not.toBeInTheDocument()
+
+        await user.click(rolesButton)
+        expect(rolesButton).toHaveAttribute('aria-current', 'page')
+        expect(screen.getByRole('heading', { name: 'Alta de rol' })).toBeInTheDocument()
+    })
+
+    describe('Alta de usuario', () => {
+        async function openUsersSection(user: ReturnType<typeof userEvent.setup>) {
+            await user.click(screen.getByRole('button', { name: /Alta de usuarios/i }))
+        }
+
+        it('crea un usuario correctamente sin mostrar contraseña, evita doble envío y limpia el formulario', async () => {
+            let resolveCreate!: (value: CreateUserResponseDto) => void
+            const createPromise = new Promise<CreateUserResponseDto>((resolve) => {
+                resolveCreate = resolve
+            })
+            const createUser = vi.fn<UsersService['createUser']>().mockReturnValue(createPromise)
+            const user = userEvent.setup()
+
+            render(
+                <SecurityPage
+                    session={MOCK_SESSION}
+                    onBackToDashboard={vi.fn()}
+                    onLogout={vi.fn()}
+                    service={{ createRole: vi.fn() }}
+                    userService={{ createUser }}
+                />,
+            )
+            await openUsersSection(user)
+
+            const emailInput = screen.getByLabelText('Correo electrónico')
+            const firstNameInput = screen.getByLabelText('Nombre')
+            const lastName1Input = screen.getByLabelText('Primer apellido')
+            const lastName2Input = screen.getByLabelText('Segundo apellido (opcional)')
+            const passwordInput = screen.getByLabelText('Contraseña')
+
+            await user.type(emailInput, 'ana@kovra.es')
+            await user.type(firstNameInput, 'Ana')
+            await user.type(lastName1Input, 'López')
+            await user.type(lastName2Input, 'García')
+            await user.type(passwordInput, 'ClaveSegura1!')
+            await user.click(screen.getByRole('button', { name: 'Crear usuario' }))
+
+            const loadingButton = screen.getByRole('button', { name: 'Creando usuario...' })
+            expect(loadingButton).toBeDisabled()
+            expect(loadingButton).toHaveAttribute('aria-busy', 'true')
+            expect(emailInput).toBeDisabled()
+            expect(passwordInput).toBeDisabled()
+
+            await user.click(loadingButton)
+            expect(createUser).toHaveBeenCalledTimes(1)
+            expect(createUser).toHaveBeenCalledWith(
+                {
+                    email: 'ana@kovra.es',
+                    firstName: 'Ana',
+                    lastName1: 'López',
+                    lastName2: 'García',
+                    password: 'ClaveSegura1!',
+                },
+                'mock-jwt-token',
+            )
+
+            resolveCreate({
+                emailDUsuario: 'ana@kovra.es',
+                nombreDUsuario: 'ANA',
+                apellido1DUsuario: 'LÓPEZ',
+                apellido2DUsuario: 'GARCÍA',
+            })
+
+            const statusBanner = await screen.findByRole('status')
+            expect(statusBanner).toHaveTextContent('ANA LÓPEZ GARCÍA')
+            expect(statusBanner).toHaveTextContent('ana@kovra.es')
+            expect(statusBanner).not.toHaveTextContent('ClaveSegura1!')
+            expect(emailInput).toHaveValue('')
+            expect(firstNameInput).toHaveValue('')
+            expect(lastName1Input).toHaveValue('')
+            expect(lastName2Input).toHaveValue('')
+            expect(passwordInput).toHaveValue('')
+            expect(passwordInput).toHaveAttribute('type', 'password')
+            expect(screen.getByRole('button', { name: 'Crear usuario' })).toBeEnabled()
+        })
+
+        it('alterna la visibilidad de la contraseña y actualiza aria-pressed', async () => {
+            const user = userEvent.setup()
+
+            render(
+                <SecurityPage
+                    session={MOCK_SESSION}
+                    onBackToDashboard={vi.fn()}
+                    onLogout={vi.fn()}
+                    service={{ createRole: vi.fn() }}
+                    userService={{ createUser: vi.fn() }}
+                />,
+            )
+            await openUsersSection(user)
+
+            const passwordInput = screen.getByLabelText('Contraseña')
+            const toggleButton = screen.getByRole('button', { name: 'Mostrar contraseña' })
+            expect(passwordInput).toHaveAttribute('type', 'password')
+            expect(toggleButton).toHaveAttribute('aria-pressed', 'false')
+
+            await user.click(toggleButton)
+            const hideButton = screen.getByRole('button', { name: 'Ocultar contraseña' })
+            expect(passwordInput).toHaveAttribute('type', 'text')
+            expect(hideButton).toHaveAttribute('aria-pressed', 'true')
+
+            await user.click(hideButton)
+            expect(passwordInput).toHaveAttribute('type', 'password')
+            expect(screen.getByRole('button', { name: 'Mostrar contraseña' })).toHaveAttribute(
+                'aria-pressed',
+                'false',
+            )
+        })
+
+        it.each([
+            {
+                email: '',
+                firstName: 'Ana',
+                lastName1: 'López',
+                password: 'ClaveSegura1!',
+                expectedLabel: 'Correo electrónico',
+                expectedMessage: 'El correo electrónico es obligatorio',
+            },
+            {
+                email: 'correo-invalido',
+                firstName: 'Ana',
+                lastName1: 'López',
+                password: 'ClaveSegura1!',
+                expectedLabel: 'Correo electrónico',
+                expectedMessage: 'Introduce un correo electrónico válido',
+            },
+            {
+                email: 'ana@kovra.es',
+                firstName: '',
+                lastName1: 'López',
+                password: 'ClaveSegura1!',
+                expectedLabel: 'Nombre',
+                expectedMessage: 'El nombre es obligatorio',
+            },
+            {
+                email: 'ana@kovra.es',
+                firstName: 'Ana',
+                lastName1: '',
+                password: 'ClaveSegura1!',
+                expectedLabel: 'Primer apellido',
+                expectedMessage: 'El primer apellido es obligatorio',
+            },
+            {
+                email: 'ana@kovra.es',
+                firstName: 'Ana',
+                lastName1: 'López',
+                password: '',
+                expectedLabel: 'Contraseña',
+                expectedMessage: 'La contraseña es obligatoria',
+            },
+        ])(
+            'valida en cliente ($expectedMessage) sin llamar al servicio y enfoca el primer campo inválido',
+            async ({ email, firstName, lastName1, password, expectedLabel, expectedMessage }) => {
+                const createUser = vi.fn<UsersService['createUser']>()
+                const user = userEvent.setup()
+
+                render(
+                    <SecurityPage
+                        session={MOCK_SESSION}
+                        onBackToDashboard={vi.fn()}
+                        onLogout={vi.fn()}
+                        service={{ createRole: vi.fn() }}
+                        userService={{ createUser }}
+                    />,
+                )
+                await openUsersSection(user)
+
+                if (email !== '') {
+                    await user.type(screen.getByLabelText('Correo electrónico'), email)
+                }
+                if (firstName !== '') {
+                    await user.type(screen.getByLabelText('Nombre'), firstName)
+                }
+                if (lastName1 !== '') {
+                    await user.type(screen.getByLabelText('Primer apellido'), lastName1)
+                }
+                if (password !== '') {
+                    await user.type(screen.getByLabelText('Contraseña'), password)
+                }
+                await user.click(screen.getByRole('button', { name: 'Crear usuario' }))
+
+                expect(screen.getByRole('alert')).toHaveTextContent(expectedMessage)
+                const focusedField = screen.getByLabelText(expectedLabel)
+                expect(focusedField).toHaveFocus()
+                expect(focusedField).toHaveAttribute('aria-invalid', 'true')
+                expect(createUser).not.toHaveBeenCalled()
+            },
+        )
+
+        it.each([
+            {
+                error: new UserError('VALIDATION_ERROR', 'El formato del email no es válido.', {
+                    backendCode: 'CONSTRAINT_VIOLATION',
+                    status: 400,
+                }),
+                expectedText: 'El formato del email no es válido.',
+            },
+            {
+                error: new UserError(
+                    'UNAUTHORIZED',
+                    'Tu sesión ha expirado o el token ya no es válido. Vuelve a iniciar sesión.',
+                    { backendCode: 'HTTP_401', status: 401 },
+                ),
+                expectedText: 'Tu sesión ha expirado o el token ya no es válido. Vuelve a iniciar sesión.',
+            },
+            {
+                error: new UserError('FORBIDDEN', 'No tienes permisos para crear usuarios.', {
+                    backendCode: 'HTTP_403',
+                    status: 403,
+                }),
+                expectedText: 'No tienes permisos para crear usuarios.',
+            },
+            {
+                error: new UserError('CONFLICT', 'Ya existe un usuario para el email ana@kovra.es.', {
+                    backendCode: 'SEGUR00006',
+                    status: 409,
+                }),
+                expectedText: 'Ya existe un usuario para el email ana@kovra.es.',
+            },
+            {
+                error: new UserError('SERVER_ERROR', 'No se pudo procesar la solicitud en este momento.', {
+                    backendCode: 'SISTE00000',
+                    status: 500,
+                }),
+                expectedText: 'No se pudo procesar la solicitud en este momento.',
+            },
+            {
+                error: new Error('fallo inesperado'),
+                expectedText: 'No se pudo crear el usuario en este momento. Inténtalo de nuevo.',
+            },
+        ])(
+            'muestra error accesible ($expectedText) y mantiene operativo el formulario de alta de usuario',
+            async ({ error, expectedText }) => {
+                const createUser = vi.fn<UsersService['createUser']>().mockRejectedValue(error)
+                const user = userEvent.setup()
+
+                render(
+                    <SecurityPage
+                        session={MOCK_SESSION}
+                        onBackToDashboard={vi.fn()}
+                        onLogout={vi.fn()}
+                        service={{ createRole: vi.fn() }}
+                        userService={{ createUser }}
+                    />,
+                )
+                await openUsersSection(user)
+
+                const emailInput = screen.getByLabelText('Correo electrónico')
+                await user.type(emailInput, 'ana@kovra.es')
+                await user.type(screen.getByLabelText('Nombre'), 'Ana')
+                await user.type(screen.getByLabelText('Primer apellido'), 'López')
+                await user.type(screen.getByLabelText('Contraseña'), 'ClaveSegura1!')
+                await user.click(screen.getByRole('button', { name: 'Crear usuario' }))
+
+                expect(await screen.findByRole('alert')).toHaveTextContent(expectedText)
+                expect(emailInput).toHaveValue('ana@kovra.es')
+                expect(emailInput).toBeEnabled()
+                expect(screen.getByRole('button', { name: 'Crear usuario' })).toBeEnabled()
+            },
+        )
     })
 })
