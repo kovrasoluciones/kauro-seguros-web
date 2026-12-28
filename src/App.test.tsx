@@ -378,6 +378,14 @@ describe('App - flujo de autenticación integrado con API', () => {
     )
   })
 
+  it('resuelve /recuperar-contrasena directamente tras una recarga sin redirigir a /login', () => {
+    window.history.replaceState(null, '', '/recuperar-contrasena')
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Recuperar contraseña' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/recuperar-contrasena')
+  })
+
   it('redirige a /login al intentar acceder a /seguridad sin sesión activa', async () => {
     window.history.replaceState(null, '', '/seguridad')
     render(<App />)

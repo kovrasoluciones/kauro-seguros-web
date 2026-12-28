@@ -26,6 +26,10 @@ describe('httpClient', () => {
 
     it('rechaza URLs con formato inválido', () => {
       expect(() => resolveApiBaseUrl('localhost:8080', false)).toThrow(HttpError)
+      expect(() => resolveApiBaseUrl('http://', false)).toThrow(HttpError)
+      expect(() => resolveApiBaseUrl('https://api.kauro.es /v1', false)).toThrow(HttpError)
+      expect(() => resolveApiBaseUrl('/api/undefined', false)).toThrow(HttpError)
+      expect(() => resolveApiBaseUrl('/api/null', false)).toThrow(HttpError)
     })
   })
 
@@ -167,6 +171,35 @@ describe('httpClient', () => {
         status: 0,
         code: 'TIMEOUT',
       })
+    })
+
+    it('reenvía credentials cuando se configura por defecto o por petición', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'https://api.kauro.es',
+        credentials: 'include',
+        fetchImpl: fetchMock,
+      })
+
+      await client.post('/api/seguridad/refresh')
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        'https://api.kauro.es/api/seguridad/refresh',
+        expect.objectContaining({ credentials: 'include' }),
+      )
+
+      await client.post('/api/seguridad/login', {}, { credentials: 'same-origin' })
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        'https://api.kauro.es/api/seguridad/login',
+        expect.objectContaining({ credentials: 'same-origin' }),
+      )
     })
   })
 })
