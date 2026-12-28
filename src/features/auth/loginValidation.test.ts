@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasLoginFormErrors, validateLoginForm } from './loginValidation'
+import { hasLoginFormErrors, validateEmail, validateLoginForm } from './loginValidation'
 
 describe('loginValidation', () => {
   it('devuelve error cuando el correo está vacío o solo tiene espacios', () => {
@@ -41,5 +41,12 @@ describe('loginValidation', () => {
 
     expect(errors).toEqual({})
     expect(hasLoginFormErrors(errors)).toBe(false)
+  })
+
+  it('validateEmail valida vacío, formato inválido y correo válido', () => {
+    expect(validateEmail('')).toBe('El correo electrónico es obligatorio')
+    expect(validateEmail('   ')).toBe('El correo electrónico es obligatorio')
+    expect(validateEmail('correo-sin-formato')).toBe('Introduce un correo electrónico válido')
+    expect(validateEmail(' usuario@kauroseguros.es ')).toBeUndefined()
   })
 })

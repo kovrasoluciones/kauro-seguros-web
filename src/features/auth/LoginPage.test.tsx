@@ -24,11 +24,13 @@ function createMockService(
 } {
   const loginMock = vi.fn<(credentials: LoginCredentials) => Promise<AuthSession>>(loginImpl)
   const logoutMock = vi.fn<() => Promise<void>>(() => Promise.resolve())
+  const requestPasswordResetMock = vi.fn<(email: string) => Promise<void>>(() => Promise.resolve())
 
   return {
     service: {
       login: loginMock,
       logout: logoutMock,
+      requestPasswordReset: requestPasswordResetMock,
     },
     loginMock,
   }
