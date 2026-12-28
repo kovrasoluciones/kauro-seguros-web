@@ -2,24 +2,34 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
 import { LoginPage } from './features/auth/LoginPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
+import { SecurityPage } from './features/security/SecurityPage'
 import { useAppRoute } from './hooks/useAppRoute'
 import { authService } from './services/authService'
 import { clearSession, loadSession, saveSession } from './services/sessionStorage'
 import type { AuthSession } from './types/auth'
+import { canAccessSecurityModule } from './utils/jwt'
 
 function App() {
     const [session, setSession] = useState<AuthSession | null>(() => loadSession())
     const [isLoggingOut, setIsLoggingOut] = useState(false)
     const isLoggingOutRef = useRef(false)
     const { route, navigate } = useAppRoute()
+    const canAccessSecurity = session !== null && canAccessSecurityModule(session.token)
 
     useEffect(() => {
-        if (session !== null && route !== '/dashboard') {
-            navigate('/dashboard', { replace: true })
-        } else if (session === null && route === '/dashboard') {
-            navigate('/login', { replace: true })
+        if (session === null) {
+            if (route === '/dashboard' || route === '/seguridad') {
+                navigate('/login', { replace: true })
+            }
+            return
         }
-    }, [session, route, navigate])
+
+        if (route === '/seguridad' && !canAccessSecurity) {
+            navigate('/dashboard', { replace: true })
+        } else if (route !== '/dashboard' && route !== '/seguridad') {
+            navigate('/dashboard', { replace: true })
+        }
+    }, [session, route, canAccessSecurity, navigate])
 
     const handleLoginSuccess = useCallback(
         (newSession: AuthSession) => {
@@ -48,11 +58,24 @@ function App() {
     }, [navigate])
 
     if (session !== null) {
+        if (route === '/seguridad' && canAccessSecurity) {
+            return (
+                <SecurityPage
+                    session={session}
+                    onBackToDashboard={() => navigate('/dashboard')}
+                    onLogout={handleLogout}
+                    isLoggingOut={isLoggingOut}
+                />
+            )
+        }
+
         return (
             <DashboardPage
                 session={session}
                 onLogout={handleLogout}
                 isLoggingOut={isLoggingOut}
+                canAccessSecurity={canAccessSecurity}
+                onNavigateSecurity={() => navigate('/seguridad')}
             />
         )
     }

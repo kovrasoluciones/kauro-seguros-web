@@ -13,6 +13,12 @@ function mockJsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+function createFakeJwt(groups: string[]): string {
+  const encode = (value: object) =>
+    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({ sub: 'laura@kovra.es', groups })}.sig`
+}
+
 const VALID_LOGIN_RESPONSE = {
   token: 'jwt.header.payload',
   nombreDUsuario: 'Laura',
@@ -221,5 +227,91 @@ describe('App - flujo de autenticación integrado con API', () => {
     const dashboardMark = container.querySelector('svg.dashboard-brand-mark')
     expect(dashboardMark).not.toBeNull()
     expect(dashboardMark).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('permite a un usuario con ROLGESSEGU acceder a /seguridad, crear un rol y volver al dashboard', async () => {
+    const adminToken = createFakeJwt(['ROLGESSEGU'])
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mockJsonResponse({ ...VALID_LOGIN_RESPONSE, token: adminToken }, 200))
+      .mockResolvedValueOnce(
+        mockJsonResponse({ codigoDRol: 'ROLNUEVO00', descripcionDRol: 'NUEVO ROL' }, 201),
+      )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    await screen.findByRole('heading', { name: 'Bienvenido al área privada' })
+    const securityLink = screen.getByRole('link', { name: 'Acceder a Seguridad' })
+    expect(securityLink).toBeInTheDocument()
+
+    await user.click(securityLink)
+    expect(await screen.findByRole('heading', { name: 'Módulo de Seguridad' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/seguridad')
+
+    await user.type(screen.getByLabelText('Código de rol'), 'rolnuevo00')
+    await user.type(screen.getByLabelText('Descripción del rol'), 'Nuevo rol')
+    await user.click(screen.getByRole('button', { name: 'Crear rol' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('ROLNUEVO00')
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      expect.stringMatching(/\/api\/seguridad\/persistrol$/),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: `Bearer ${adminToken}`,
+        }),
+        body: JSON.stringify({
+          codigoDRol: 'ROLNUEVO00',
+          descripcionDRol: 'Nuevo rol',
+        }),
+      }),
+    )
+
+    await user.click(screen.getByRole('link', { name: 'Volver al dashboard' }))
+    expect(screen.getByRole('heading', { name: 'Bienvenido al área privada' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/dashboard')
+  })
+
+  it('oculta la tarjeta de Seguridad y redirige /seguridad a /dashboard sin rol autorizado', async () => {
+    const consultToken = createFakeJwt(['ROLCONSULT'])
+    window.sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        token: consultToken,
+        user: {
+          email: 'laura@kovra.es',
+          name: 'Laura Gómez Ruiz',
+          firstName: 'Laura',
+          lastName1: 'Gómez',
+          lastName2: 'Ruiz',
+        },
+        rememberMe: false,
+        authenticatedAt: '2026-12-28T12:00:00.000Z',
+      }),
+    )
+    window.history.replaceState(null, '', '/seguridad')
+
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Bienvenido al área privada' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Acceder a Seguridad' })).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/dashboard')
+    })
+  })
+
+  it('redirige a /login al intentar acceder a /seguridad sin sesión activa', async () => {
+    window.history.replaceState(null, '', '/seguridad')
+    render(<App />)
+
+    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/login')
+    })
   })
 })

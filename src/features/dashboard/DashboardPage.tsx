@@ -1,4 +1,5 @@
-import { BrandMark } from '../../components/BrandMark'
+import type { MouseEvent } from 'react'
+import { AppHeader } from '../../components/AppHeader'
 import type { AuthSession } from '../../types/auth'
 import './DashboardPage.css'
 
@@ -6,6 +7,8 @@ export interface DashboardPageProps {
     session: AuthSession
     onLogout: () => void
     isLoggingOut?: boolean
+    canAccessSecurity?: boolean
+    onNavigateSecurity?: () => void
 }
 
 const PLACEHOLDER_MODULES = [
@@ -26,37 +29,35 @@ const PLACEHOLDER_MODULES = [
     },
 ] as const
 
-export function DashboardPage({ session, onLogout, isLoggingOut = false }: DashboardPageProps) {
-    const sessionBadgeLabel = session.rememberMe ? 'Sesión persistente ("Recordarme" activado)' : 'Sesión temporal'
+export function DashboardPage({
+    session,
+    onLogout,
+    isLoggingOut = false,
+    canAccessSecurity = false,
+    onNavigateSecurity,
+}: DashboardPageProps) {
+    const sessionBadgeLabel = session.rememberMe
+        ? 'Sesión persistente ("Recordarme" activado)'
+        : 'Sesión temporal'
+
+    const handleSecurityClick = (event: MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault()
+        onNavigateSecurity?.()
+    }
+
     return (
         <div className="dashboard-shell">
-            <header className="dashboard-header">
-                <div className="dashboard-header-inner">
-                    <div className="dashboard-brand">
-                        <BrandMark size={32} className="dashboard-brand-mark" fillOpacity={0.14} />
-                        <span className="dashboard-brand-name">Kauro Seguros</span>
-                    </div>
-                    <div className="dashboard-user-actions">
-                        <div className="dashboard-user-meta">
-                            <span className="dashboard-user-name">{session.user.name}</span>
-                            <span className="dashboard-user-email">{session.user.email}</span>
-                        </div>
-                        <button
-                            type="button"
-                            className="dashboard-logout"
-                            onClick={onLogout}
-                            disabled={isLoggingOut}
-                            aria-busy={isLoggingOut}
-                        >
-                            {isLoggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-                        </button>
-                    </div>
-                </div>
-            </header>
+            <AppHeader session={session} onLogout={onLogout} isLoggingOut={isLoggingOut} />
             <main className="dashboard-main">
                 <section className="dashboard-welcome" aria-labelledby="dashboard-heading">
                     <div className="dashboard-welcome-text">
-                        <span className={session.rememberMe ? 'session-badge session-badge-persistent' : 'session-badge session-badge-temporary'}>
+                        <span
+                            className={
+                                session.rememberMe
+                                    ? 'session-badge session-badge-persistent'
+                                    : 'session-badge session-badge-temporary'
+                            }
+                        >
                             {sessionBadgeLabel}
                         </span>
                         <h1 id="dashboard-heading">Bienvenido al área privada</h1>
@@ -65,7 +66,25 @@ export function DashboardPage({ session, onLogout, isLoggingOut = false }: Dashb
                         </p>
                     </div>
                 </section>
-                <section className="dashboard-grid" aria-label="Módulos próximos">
+                <section className="dashboard-grid" aria-label="Módulos del área privada">
+                    {canAccessSecurity && (
+                        <article className="dashboard-card dashboard-card-active">
+                            <span className="dashboard-card-tag dashboard-card-tag-active">
+                                Disponible
+                            </span>
+                            <h2>Seguridad</h2>
+                            <p>
+                                Gestiona el alta de nuevos roles de autorización para la plataforma.
+                            </p>
+                            <a
+                                href="/seguridad"
+                                className="dashboard-card-action"
+                                onClick={handleSecurityClick}
+                            >
+                                Acceder a Seguridad
+                            </a>
+                        </article>
+                    )}
                     {PLACEHOLDER_MODULES.map((module) => (
                         <article key={module.id} className="dashboard-card">
                             <span className="dashboard-card-tag">Próximamente</span>
