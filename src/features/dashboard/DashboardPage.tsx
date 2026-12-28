@@ -74,7 +74,7 @@ export function DashboardPage({
                             </span>
                             <h2>Seguridad</h2>
                             <p>
-                                Gestiona el alta de nuevos roles de autorización para la plataforma.
+                                Gestiona el alta de nuevos roles de autorización y usuarios para la plataforma.
                             </p>
                             <a
                                 href="/seguridad"

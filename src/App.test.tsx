@@ -305,6 +305,72 @@ describe('App - flujo de autenticación integrado con API', () => {
     })
   })
 
+  it('permite a un usuario con ROLBYADMIN crear un nuevo usuario desde /seguridad', async () => {
+    const adminToken = createFakeJwt(['ROLBYADMIN'])
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            emailDUsuario: 'ana@kovra.es',
+            nombreDUsuario: 'ANA',
+            apellido1DUsuario: 'LÓPEZ',
+            apellido2DUsuario: null,
+          },
+          201,
+        ),
+      )
+
+    window.sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        token: adminToken,
+        user: {
+          email: 'admin@kovra.es',
+          name: 'Laura Gómez Ruiz',
+          firstName: 'Laura',
+          lastName1: 'Gómez',
+          lastName2: 'Ruiz',
+        },
+        rememberMe: false,
+        authenticatedAt: '2026-12-28T12:00:00.000Z',
+      }),
+    )
+    window.history.replaceState(null, '', '/seguridad')
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('button', { name: /Alta de usuarios/i }))
+    expect(await screen.findByRole('heading', { name: 'Alta de usuario' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Correo electrónico'), 'ANA@Kovra.ES')
+    await user.type(screen.getByLabelText('Nombre'), 'Ana')
+    await user.type(screen.getByLabelText('Primer apellido'), 'López')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveSegura1!')
+    await user.click(screen.getByRole('button', { name: 'Crear usuario' }))
+
+    const statusBanner = await screen.findByRole('status')
+    expect(statusBanner).toHaveTextContent('ANA LÓPEZ')
+    expect(statusBanner).toHaveTextContent('ana@kovra.es')
+    expect(statusBanner).not.toHaveTextContent('ClaveSegura1!')
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/seguridad\/persistusuario$/),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: `Bearer ${adminToken}`,
+        }),
+        body: JSON.stringify({
+          emailDUsuario: 'ana@kovra.es',
+          passwordDUsuario: 'ClaveSegura1!',
+          nombreDUsuario: 'Ana',
+          apellido1DUsuario: 'López',
+          apellido2DUsuario: null,
+        }),
+      }),
+    )
+  })
+
   it('redirige a /login al intentar acceder a /seguridad sin sesión activa', async () => {
     window.history.replaceState(null, '', '/seguridad')
     render(<App />)

@@ -4,6 +4,12 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-28 — `24-featseguridad-añadir-formulario-de-alta-de-usuarios-en-el-módulo-de-seguridad` (alta de usuarios en Seguridad — #24)
+
+- **Alta real de usuarios (`src/types/users.ts`, `src/services/usersService.ts`, `src/features/security/userValidation.ts`):** conectado `POST /api/seguridad/persistusuario` con `Authorization: Bearer <token>`, normalización de correo a minúsculas, envío de `apellido2DUsuario` como `null` si está vacío, contraseña sin recorte ni exposición en pantalla y mapeo de errores `400`/`401`/`403`/`409` (`SEGUR00006`)/`500`/red/timeout a `UserError`.
+- **Modularización y menú de acciones en `/seguridad` (`CreateRoleForm.tsx`, `CreateUserForm.tsx`, `SecurityPage.tsx`, `SecurityPage.css`, `DashboardPage.tsx`):** separado el alta de rol en `CreateRoleForm`, añadido `CreateUserForm` (con alternancia accesible de visibilidad de contraseña `aria-pressed`, validación con foco automático, bloqueo de doble envío y limpieza total tras `201`) e incorporado un menú de acciones lateral responsive (`Alta de roles` / `Alta de usuarios`) para mostrar únicamente el formulario seleccionado.
+- **Pruebas y verificación:** añadidos `usersService.test.ts`, `userValidation.test.ts`, suite `Alta de usuario` + cambio de menú en `SecurityPage.test.tsx` y flujo integrado `ROLBYADMIN` en `App.test.tsx`; `npm test` (`12 passed (12)`, `126 passed (126)`), `npm run lint` (`oxlint`, 131 reglas type-aware, 0 warnings / 0 errors en 37 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 543ms`).
+
 ### 2026-12-28 — `23-featseguridad-implementar-módulo-de-seguridad-y-alta-de-roles-en-el-dashboard` (módulo de Seguridad y alta de roles — #23)
 
 - **Control de acceso en UI por claim `groups` (`src/utils/jwt.ts`):** añadida decodificación Base64URL segura del payload JWT (UTF-8, tolerante a tokens malformados) y los helpers `extractJwtGroups`, `hasAnyRole` y `canAccessSecurityModule` para `ROLBYADMIN` y `ROLGESSEGU`.
@@ -120,7 +126,7 @@ El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/u
 | `/seguridad` | `SecurityPage` | Protegida (requiere sesión y rol `ROLBYADMIN` o `ROLGESSEGU` en el claim `groups` del JWT; redirige a `/login` o `/dashboard`) |
 
 - **Cliente HTTP (`src/services/httpClient.ts`):** wrapper sobre `fetch` nativo con timeout (`10s`), validación de `VITE_API_BASE_URL` y parseo uniforme de errores (`ResponseError`: `codigoDError`/`mensajeDError`, y `Constraint Violation`: `violations` de Hibernate Validator).
-- **Integración con `kauro-seguros`:** `authService.login` (`src/services/authService.ts`) envía `POST /api/seguridad/login` con `LoginRequestDto` (`emailDUsuario`, `passwordDUsuario`) y transforma `LoginResponseDto` (`token`, `nombreDUsuario`, `apellido1DUsuario`, `apellido2DUsuario`) en `AuthSession`. `rolesService.createRole` (`src/services/rolesService.ts`) envía `POST /api/seguridad/persistrol` con `Authorization: Bearer <token>` y mapea errores `400`, `401`, `403`, `409` (`SEGUR00005`), `500`, red y timeout a `RoleError`.
+- **Integración con `kauro-seguros`:** `authService.login` (`src/services/authService.ts`) envía `POST /api/seguridad/login` con `LoginRequestDto` (`emailDUsuario`, `passwordDUsuario`) y transforma `LoginResponseDto` (`token`, `nombreDUsuario`, `apellido1DUsuario`, `apellido2DUsuario`) en `AuthSession`. `rolesService.createRole` (`src/services/rolesService.ts`) envía `POST /api/seguridad/persistrol` con `Authorization: Bearer <token>` y mapea errores `400`, `401`, `403`, `409` (`SEGUR00005`), `500`, red y timeout a `RoleError`. `usersService.createUser` (`src/services/usersService.ts`) envía `POST /api/seguridad/persistusuario` con `Authorization: Bearer <token>` (sin exponer ni almacenar la contraseña fuera del formulario) y mapea errores `400`, `401`, `403`, `409` (`SEGUR00006`), `500`, red y timeout a `UserError`.
 - **Utilidad JWT (`src/utils/jwt.ts`):** lee el claim `groups` del JWT en cliente únicamente para UX y navegación; la autorización real se aplica en el backend.
 - **Gestión de sesión (`src/services/sessionStorage.ts`):** `saveSession`, `loadSession`, `getAuthToken` y `clearSession` usan la clave `kauro.auth.session` en `localStorage` cuando `"Recordarme"` está activo o en `sessionStorage` para sesiones temporales. La persistencia del JWT en cliente es transitoria hasta migrar a refresh token en cookie `HttpOnly` (`kovrasoluciones/kauro-seguros#7`).
 
@@ -146,11 +152,15 @@ kauro-seguros-web/
 │   │   │   ├── DashboardPage.css
 │   │   │   └── DashboardPage.tsx
 │   │   └── security/
+│   │       ├── CreateRoleForm.tsx
+│   │       ├── CreateUserForm.tsx
 │   │       ├── roleValidation.test.ts
 │   │       ├── roleValidation.ts
 │   │       ├── SecurityPage.css
 │   │       ├── SecurityPage.test.tsx
-│   │       └── SecurityPage.tsx
+│   │       ├── SecurityPage.tsx
+│   │       ├── userValidation.test.ts
+│   │       └── userValidation.ts
 │   ├── hooks/
 │   │   └── useAppRoute.ts
 │   ├── services/
@@ -161,12 +171,15 @@ kauro-seguros-web/
 │   │   ├── rolesService.test.ts
 │   │   ├── rolesService.ts
 │   │   ├── sessionStorage.test.ts
-│   │   └── sessionStorage.ts
+│   │   ├── sessionStorage.ts
+│   │   ├── usersService.test.ts
+│   │   └── usersService.ts
 │   ├── test/
 │   │   └── setup.ts
 │   ├── types/
 │   │   ├── auth.ts
-│   │   └── roles.ts
+│   │   ├── roles.ts
+│   │   └── users.ts
 │   ├── utils/
 │   │   ├── jwt.test.ts
 │   │   └── jwt.ts
