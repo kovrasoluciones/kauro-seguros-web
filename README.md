@@ -4,6 +4,12 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-28 — `7-featauth-implementar-flujo-de-recuperación-de-contraseña` (flujo de recuperación de contraseña — #7)
+
+- **Recuperación de contraseña funcional (`ForgotPasswordPage.tsx`, `LoginPage.css`):** sustituida la vista provisional de `/recuperar-contrasena` por el formulario de solicitud con validación reutilizada (`validateEmail`), foco accesible en caso de error, bloqueo de doble envío (`useRef` + `aria-busy`), confirmación genérica contra enumeración de usuarios (`role="status"`) y manejo de errores técnicos conservando el correo.
+- **Servicio desacoplado (`src/types/auth.ts`, `src/services/authService.ts`, `src/features/auth/loginValidation.ts`):** extraído el helper `validateEmail` y añadido `requestPasswordReset(email: string): Promise<void>` simulado en `AuthService`, listo para conectar con el backend en una iteración posterior.
+- **Pruebas y verificación:** añadidos `ForgotPasswordPage.test.tsx`, tests de `validateEmail`, tests de `requestPasswordReset` en `authService.test.ts` y flujo integrado en `App.test.tsx`; `npm test` (`13 passed (13)`, `136 passed (136)`), `npm run lint` (`oxlint`, 131 reglas type-aware, 0 warnings / 0 errors en 38 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 404ms`).
+
 ### 2026-12-28 — `24-featseguridad-añadir-formulario-de-alta-de-usuarios-en-el-módulo-de-seguridad` (alta de usuarios en Seguridad — #24)
 
 - **Alta real de usuarios (`src/types/users.ts`, `src/services/usersService.ts`, `src/features/security/userValidation.ts`):** conectado `POST /api/seguridad/persistusuario` con `Authorization: Bearer <token>`, normalización de correo a minúsculas, envío de `apellido2DUsuario` como `null` si está vacío, contraseña sin recorte ni exposición en pantalla y mapeo de errores `400`/`401`/`403`/`409` (`SEGUR00006`)/`500`/red/timeout a `UserError`.
@@ -121,7 +127,7 @@ El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/u
 | Ruta | Vista | Acceso |
 | :--- | :--- | :--- |
 | `/login` | `LoginPage` | Pública (redirige a `/dashboard` si ya hay sesión) |
-| `/recuperar-contrasena` | `ForgotPasswordPage` | Pública, vista provisional (flujo funcional en `#7`) |
+| `/recuperar-contrasena` | `ForgotPasswordPage` | Pública (flujo de solicitud simulado vía `authService.requestPasswordReset` sin revelar existencia de cuenta) |
 | `/dashboard` | `DashboardPage` | Protegida (redirige a `/login` si no hay sesión) |
 | `/seguridad` | `SecurityPage` | Protegida (requiere sesión y rol `ROLBYADMIN` o `ROLGESSEGU` en el claim `groups` del JWT; redirige a `/login` o `/dashboard`) |
 
@@ -142,6 +148,7 @@ kauro-seguros-web/
 │   │   └── BrandMark.tsx
 │   ├── features/
 │   │   ├── auth/
+│   │   │   ├── ForgotPasswordPage.test.tsx
 │   │   │   ├── ForgotPasswordPage.tsx
 │   │   │   ├── LoginPage.css
 │   │   │   ├── LoginPage.test.tsx

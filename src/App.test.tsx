@@ -140,7 +140,7 @@ describe('App - flujo de autenticación integrado con API', () => {
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
-  it('navega a recuperación de contraseña y permite volver al inicio de sesión', async () => {
+  it('navega a recuperación de contraseña, envía la solicitud y permite volver al inicio de sesión', async () => {
     const user = userEvent.setup()
     render(<App />)
 
@@ -148,6 +148,13 @@ describe('App - flujo de autenticación integrado con API', () => {
 
     expect(screen.getByRole('heading', { name: 'Recuperar contraseña' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/recuperar-contrasena')
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'usuario@kauroseguros.es')
+    await user.click(screen.getByRole('button', { name: 'Enviar instrucciones' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Si existe una cuenta asociada a ese correo electrónico',
+    )
 
     await user.click(screen.getByRole('link', { name: 'Volver al inicio de sesión' }))
 

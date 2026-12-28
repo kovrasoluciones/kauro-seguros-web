@@ -161,4 +161,27 @@ describe('authService', () => {
 
         await expect(service.logout()).resolves.toBeUndefined()
     })
+
+    it('resuelve requestPasswordReset con un correo válido', async () => {
+        const { client } = createMockClient(() => Promise.resolve(undefined))
+        const service = createAuthService(client)
+
+        await expect(service.requestPasswordReset(' usuario@kauroseguros.es ')).resolves.toBeUndefined()
+    })
+
+    it('rechaza requestPasswordReset con AuthError VALIDATION_ERROR ante correo vacío o inválido', async () => {
+        const { client } = createMockClient(() => Promise.resolve(undefined))
+        const service = createAuthService(client)
+
+        await expect(service.requestPasswordReset('   ')).rejects.toMatchObject({
+            name: 'AuthError',
+            code: 'VALIDATION_ERROR',
+            message: 'El correo electrónico es obligatorio',
+        })
+        await expect(service.requestPasswordReset('correo-sin-formato')).rejects.toMatchObject({
+            name: 'AuthError',
+            code: 'VALIDATION_ERROR',
+            message: 'Introduce un correo electrónico válido',
+        })
+    })
 })

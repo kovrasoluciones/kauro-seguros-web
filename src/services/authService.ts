@@ -1,3 +1,4 @@
+import { validateEmail } from '../features/auth/loginValidation'
 import { AuthError } from '../types/auth'
 import type {
     AuthService,
@@ -105,6 +106,14 @@ export function createAuthService(client: HttpClient = httpClient): AuthService 
         },
 
         async logout(): Promise<void> {
+            return Promise.resolve()
+        },
+
+        async requestPasswordReset(email: string): Promise<void> {
+            const emailError = validateEmail(email)
+            if (emailError) {
+                throw new AuthError('VALIDATION_ERROR', emailError)
+            }
             return Promise.resolve()
         },
     }

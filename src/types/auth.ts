@@ -57,4 +57,5 @@ export class AuthError extends Error {
 export interface AuthService {
     login(credentials: LoginCredentials): Promise<AuthSession>
     logout(): Promise<void>
+    requestPasswordReset(email: string): Promise<void>
 }
