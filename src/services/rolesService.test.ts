@@ -5,11 +5,21 @@ import type { HttpClient, HttpRequestOptions } from './httpClient'
 import { createRolesService } from './rolesService'
 
 type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
+type GetFn = (path: string, options?: HttpRequestOptions) => Promise<unknown>
+type HandlerFn = (handler: (() => void) | null) => () => void
 
 function createMockClient(impl: PostFn) {
     const postMock = vi.fn<PostFn>(impl)
+    const unusedGetMock = vi.fn<GetFn>(() => Promise.reject(new Error('Not implemented')))
+    const unusedBodyMock = vi.fn<PostFn>(() => Promise.reject(new Error('Not implemented')))
+    const setUnauthorizedHandlerMock = vi.fn<HandlerFn>(() => () => {})
     const client: HttpClient = {
+        get: unusedGetMock as HttpClient['get'],
         post: postMock as HttpClient['post'],
+        put: unusedBodyMock as HttpClient['put'],
+        patch: unusedBodyMock as HttpClient['patch'],
+        delete: unusedGetMock as HttpClient['delete'],
+        setUnauthorizedHandler: setUnauthorizedHandlerMock,
     }
     return { client, postMock }
 }
@@ -43,10 +53,18 @@ describe('rolesService', () => {
         })
     })
 
-    it('mapea HttpError 400 a RoleError VALIDATION_ERROR', async () => {
+    it('mapea HttpError 400 a RoleError VALIDATION_ERROR preservando violations', async () => {
+        const violations = [
+            { field: 'persistRol.requestRol.codigoDRol', message: 'El código de rol debe contener 10 caracteres.' },
+        ]
         const { client } = createMockClient(() =>
             Promise.reject(
-                new HttpError(400, 'CONSTRAINT_VIOLATION', 'El código de rol debe contener 10 caracteres.'),
+                new HttpError(
+                    400,
+                    'CONSTRAINT_VIOLATION',
+                    'El código de rol debe contener 10 caracteres.',
+                    violations,
+                ),
             ),
         )
         const service = createRolesService(client)
@@ -58,6 +76,7 @@ describe('rolesService', () => {
             code: 'VALIDATION_ERROR',
             status: 400,
             message: 'El código de rol debe contener 10 caracteres.',
+            violations,
         })
     })
 

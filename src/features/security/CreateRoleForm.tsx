@@ -1,10 +1,16 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { rolesService } from '../../services/rolesService'
 import { RoleError } from '../../types/roles'
 import type { CreateRoleResponseDto, RolesService } from '../../types/roles'
+import { mapApiViolations } from '../../utils/violationMapper'
 import { hasRoleFormErrors, validateRoleForm } from './roleValidation'
 import type { RoleFormErrors } from './roleValidation'
+
+const ROLE_VIOLATION_FIELDS: Readonly<Record<string, keyof RoleFormErrors>> = {
+    codigoDRol: 'code',
+    descripcionDRol: 'description',
+}
 
 export interface CreateRoleFormProps {
     token: string
@@ -21,6 +27,14 @@ export function CreateRoleForm({ token, service = rolesService }: CreateRoleForm
     const [createdRole, setCreatedRole] = useState<CreateRoleResponseDto | null>(null)
     const codeInputRef = useRef<HTMLInputElement>(null)
     const descriptionInputRef = useRef<HTMLInputElement>(null)
+    const pendingFocusRef = useRef<HTMLInputElement | null>(null)
+
+    useEffect(() => {
+        if (!isSubmitting && pendingFocusRef.current) {
+            pendingFocusRef.current.focus()
+            pendingFocusRef.current = null
+        }
+    }, [isSubmitting])
 
     const handleCodeChange = (value: string) => {
         setCode(value)
@@ -76,7 +90,29 @@ export function CreateRoleForm({ token, service = rolesService }: CreateRoleForm
             setDescription('')
         } catch (error) {
             if (error instanceof RoleError) {
-                setSubmitError(error.message)
+                if (error.violations.length > 0) {
+                    const { fieldErrors: mappedErrors, unmappedMessages } = mapApiViolations(
+                        error.violations,
+                        ROLE_VIOLATION_FIELDS,
+                    )
+                    if (hasRoleFormErrors(mappedErrors)) {
+                        setFieldErrors(mappedErrors)
+                        if (mappedErrors.code) {
+                            pendingFocusRef.current = codeInputRef.current
+                        } else if (mappedErrors.description) {
+                            pendingFocusRef.current = descriptionInputRef.current
+                        }
+                        setSubmitError(
+                            unmappedMessages.length > 0 ? unmappedMessages.join(' ') : null,
+                        )
+                    } else {
+                        setSubmitError(
+                            unmappedMessages.length > 0 ? unmappedMessages.join(' ') : error.message,
+                        )
+                    }
+                } else {
+                    setSubmitError(error.message)
+                }
             } else {
                 setSubmitError('No se pudo crear el rol en este momento. Inténtalo de nuevo.')
             }

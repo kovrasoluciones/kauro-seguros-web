@@ -65,6 +65,7 @@ function mapHttpErrorToUserError(error: HttpError): UserError {
         return new UserError('VALIDATION_ERROR', error.message, {
             backendCode: error.code,
             status: error.status,
+            violations: error.violations,
         })
     }
     if (error.code === 'TIMEOUT') {

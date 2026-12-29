@@ -1,3 +1,5 @@
+import type { ApiViolation } from '../services/httpClient'
+
 export interface CreateUserInput {
     email: string
     firstName: string
@@ -35,17 +37,19 @@ export class UserError extends Error {
     readonly code: UserErrorCode
     readonly backendCode?: string
     readonly status?: number
+    readonly violations: ApiViolation[]
 
     constructor(
         code: UserErrorCode,
         message: string,
-        options?: { backendCode?: string; status?: number },
+        options?: { backendCode?: string; status?: number; violations?: ApiViolation[] },
     ) {
         super(message)
         this.name = 'UserError'
         this.code = code
         this.backendCode = options?.backendCode
         this.status = options?.status
+        this.violations = options?.violations ?? []
     }
 }
 

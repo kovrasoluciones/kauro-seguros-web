@@ -5,6 +5,7 @@ import { DashboardPage } from './features/dashboard/DashboardPage'
 import { SecurityPage } from './features/security/SecurityPage'
 import { useAppRoute } from './hooks/useAppRoute'
 import { authService } from './services/authService'
+import { httpClient } from './services/httpClient'
 import { clearSession, loadSession, saveSession } from './services/sessionStorage'
 import type { AuthSession } from './types/auth'
 import { canAccessSecurityModule } from './utils/jwt'
@@ -15,6 +16,14 @@ function App() {
     const isLoggingOutRef = useRef(false)
     const { route, navigate } = useAppRoute()
     const canAccessSecurity = session !== null && canAccessSecurityModule(session.token)
+
+    useEffect(() => {
+        return httpClient.setUnauthorizedHandler(() => {
+            clearSession()
+            setSession(null)
+            navigate('/login', { replace: true })
+        })
+    }, [navigate])
 
     useEffect(() => {
         if (session === null) {
