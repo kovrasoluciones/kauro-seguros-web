@@ -116,7 +116,7 @@ export function ForgotPasswordPage({
                                     {submitError}
                                 </div>
                             )}
-                            <form className="auth-form" noValidate onSubmit={handleSubmit}>
+                            <form className="auth-form" noValidate onSubmit={(event) => { void handleSubmit(event) }}>
                                 <div className="form-field">
                                     <label htmlFor="forgot-email">Correo electrónico</label>
                                     <input
