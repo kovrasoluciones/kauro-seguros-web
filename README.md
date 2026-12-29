@@ -4,6 +4,12 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `21-choresetup-retirar-del-índice-de-git-los-archivos-de-netbeans-nbproject` (exclusión de metadatos de NetBeans del índice Git — #21)
+
+- **Índice de Git (`nbproject/`):** ejecutado `git rm -r --cached nbproject` retirando `nbproject/project.properties` y `nbproject/project.xml` del seguimiento sin eliminarlos del disco local.
+- **Verificación de exclusión:** `git ls-files nbproject` no devuelve archivos y `git check-ignore -v` confirma que `.gitignore:29:nbproject/` ignora ambos ficheros.
+- **Verificación técnica:** `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 41 ficheros), `npm test` (`15 passed (15)`, `173 passed (173)` en `25.97s`) y `npm run build` (`tsc -b && vite build`, `built in 343ms`).
+
 ### 2026-12-29 — `18-chorelint-habilitar-reglas-type-aware-estrictas-de-promesas-en-oxlint` (reglas type-aware estrictas de promesas en Oxlint — #18)
 
 - **Reglas estrictas de promesas (`.oxlintrc.json`):** declaradas explícitamente en `"error"` `typescript/await-thenable`, `typescript/no-floating-promises`, `typescript/no-misused-promises`, `typescript/prefer-promise-reject-errors` y `typescript/return-await` (Oxlint pasa de 131 a 134 reglas activas).
