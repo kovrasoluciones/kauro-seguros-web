@@ -1,13 +1,16 @@
-import type { AuthSession } from '../types/auth'
+import type { AuthSession, StoredSessionMetadata } from '../types/auth'
 
 const SESSION_STORAGE_KEY = 'kauro.auth.session'
 
-function isValidSession(value: unknown): value is AuthSession {
+let inMemorySession: AuthSession | null = null
+let inMemoryToken: string | null = null
+
+function isValidSessionMetadata(value: unknown): value is StoredSessionMetadata {
   if (typeof value !== 'object' || value === null) {
     return false
   }
 
-  const candidate = value as Partial<AuthSession>
+  const candidate = value as Partial<StoredSessionMetadata>
   const user = candidate.user
 
   if (typeof user !== 'object' || user === null) {
@@ -17,8 +20,6 @@ function isValidSession(value: unknown): value is AuthSession {
   const isLastName2Valid = user.lastName2 === null || typeof user.lastName2 === 'string'
 
   return (
-    typeof candidate.token === 'string' &&
-    candidate.token.trim() !== '' &&
     typeof user.email === 'string' &&
     typeof user.name === 'string' &&
     typeof user.firstName === 'string' &&
@@ -37,7 +38,21 @@ function safeRemoveItem(storage: Storage): void {
   }
 }
 
-function readFromStorage(storage: Storage): AuthSession | null {
+function toStoredMetadata(session: StoredSessionMetadata): StoredSessionMetadata {
+  return {
+    user: {
+      email: session.user.email,
+      name: session.user.name,
+      firstName: session.user.firstName,
+      lastName1: session.user.lastName1,
+      lastName2: session.user.lastName2,
+    },
+    rememberMe: session.rememberMe,
+    authenticatedAt: session.authenticatedAt,
+  }
+}
+
+function readMetadataFromStorage(storage: Storage): StoredSessionMetadata | null {
   let raw: string | null
   try {
     raw = storage.getItem(SESSION_STORAGE_KEY)
@@ -51,12 +66,21 @@ function readFromStorage(storage: Storage): AuthSession | null {
 
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (!isValidSession(parsed)) {
+    if (!isValidSessionMetadata(parsed)) {
       safeRemoveItem(storage)
       return null
     }
 
-    return parsed
+    const sanitized = toStoredMetadata(parsed)
+    if (typeof parsed === 'object' && parsed !== null && 'token' in parsed) {
+      try {
+        storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sanitized))
+      } catch {
+        // Ignorar errores de almacenamiento
+      }
+    }
+
+    return sanitized
   } catch {
     safeRemoveItem(storage)
     return null
@@ -64,14 +88,17 @@ function readFromStorage(storage: Storage): AuthSession | null {
 }
 
 export function saveSession(session: AuthSession): void {
-  const serialized = JSON.stringify(session)
+  inMemorySession = session
+  inMemoryToken = session.token.trim() !== '' ? session.token : null
+
+  const serializedMetadata = JSON.stringify(toStoredMetadata(session))
 
   try {
     if (session.rememberMe) {
-      window.localStorage.setItem(SESSION_STORAGE_KEY, serialized)
+      window.localStorage.setItem(SESSION_STORAGE_KEY, serializedMetadata)
       window.sessionStorage.removeItem(SESSION_STORAGE_KEY)
     } else {
-      window.sessionStorage.setItem(SESSION_STORAGE_KEY, serialized)
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, serializedMetadata)
       window.localStorage.removeItem(SESSION_STORAGE_KEY)
     }
   } catch {
@@ -80,14 +107,31 @@ export function saveSession(session: AuthSession): void {
 }
 
 export function loadSession(): AuthSession | null {
-  return readFromStorage(window.localStorage) ?? readFromStorage(window.sessionStorage)
+  return inMemorySession
+}
+
+export function loadSessionMetadata(): StoredSessionMetadata | null {
+  return readMetadataFromStorage(window.localStorage) ?? readMetadataFromStorage(window.sessionStorage)
 }
 
 export function getAuthToken(): string | null {
-  return loadSession()?.token ?? null
+  return inMemoryToken
+}
+
+export function setAuthToken(token: string | null): void {
+  const normalized = typeof token === 'string' && token.trim() !== '' ? token : null
+  inMemoryToken = normalized
+  if (inMemorySession !== null && normalized !== null) {
+    inMemorySession = {
+      ...inMemorySession,
+      token: normalized,
+    }
+  }
 }
 
 export function clearSession(): void {
+  inMemorySession = null
+  inMemoryToken = null
   safeRemoveItem(window.localStorage)
   safeRemoveItem(window.sessionStorage)
 }

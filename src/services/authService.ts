@@ -6,11 +6,22 @@ import type {
     LoginCredentials,
     LoginRequestDto,
     LoginResponseDto,
+    RefreshResponseDto,
 } from '../types/auth'
 import { HttpError, httpClient } from './httpClient'
 import type { HttpClient } from './httpClient'
 
 const LOGIN_ENDPOINT = '/api/seguridad/login'
+const REFRESH_ENDPOINT = '/api/seguridad/refresh'
+const LOGOUT_ENDPOINT = '/api/seguridad/logout'
+
+function isValidRefreshResponse(value: unknown): value is RefreshResponseDto {
+    if (typeof value !== 'object' || value === null) {
+        return false
+    }
+    const candidate = value as Partial<RefreshResponseDto>
+    return typeof candidate.token === 'string' && candidate.token.trim() !== ''
+}
 
 function buildFullName(response: LoginResponseDto): string {
     return [response.nombreDUsuario, response.apellido1DUsuario, response.apellido2DUsuario].filter((part): part is string => typeof part === 'string' && part.trim() !== '').join(' ')
@@ -70,6 +81,8 @@ function mapHttpErrorToAuthError(error: HttpError): AuthError {
 }
 
 export function createAuthService(client: HttpClient = httpClient): AuthService {
+    let inFlightRefresh: Promise<string> | null = null
+
     return {
         async login(credentials: LoginCredentials): Promise<AuthSession> {
             const normalizedEmail = credentials.email.trim()
@@ -78,7 +91,11 @@ export function createAuthService(client: HttpClient = httpClient): AuthService 
                 passwordDUsuario: credentials.password,
             }
             try {
-                const response = await client.post<LoginResponseDto>(LOGIN_ENDPOINT, payload)
+                const response = await client.post<LoginResponseDto>(LOGIN_ENDPOINT, payload, {
+                    credentials: 'include',
+                    skipAuthRefresh: true,
+                    skipUnauthorizedHandler: true,
+                })
                 if (!isValidLoginResponse(response)) {
                     throw new AuthError('SERVER_ERROR', 'La respuesta de autenticación recibida del servidor no es válida.',)
                 }
@@ -106,8 +123,64 @@ export function createAuthService(client: HttpClient = httpClient): AuthService 
             }
         },
 
+        refreshToken(): Promise<string> {
+            if (inFlightRefresh !== null) {
+                return inFlightRefresh
+            }
+
+            inFlightRefresh = (async () => {
+                try {
+                    const response = await client.post<RefreshResponseDto>(
+                        REFRESH_ENDPOINT,
+                        undefined,
+                        {
+                            credentials: 'include',
+                            skipAuthRefresh: true,
+                            skipUnauthorizedHandler: true,
+                        },
+                    )
+                    if (!isValidRefreshResponse(response)) {
+                        throw new AuthError(
+                            'SERVER_ERROR',
+                            'La respuesta de renovación de sesión recibida del servidor no es válida.',
+                        )
+                    }
+                    return response.token
+                } catch (error) {
+                    if (error instanceof AuthError) {
+                        throw error
+                    }
+                    if (error instanceof HttpError) {
+                        if (error.status === 401) {
+                            throw new AuthError('SESSION_EXPIRED', error.message, {
+                                backendCode: error.code,
+                                status: error.status,
+                            })
+                        }
+                        throw mapHttpErrorToAuthError(error)
+                    }
+                    throw new AuthError(
+                        'SERVER_ERROR',
+                        'No se pudo renovar la sesión en este momento. Inténtalo de nuevo.',
+                    )
+                }
+            })().finally(() => {
+                inFlightRefresh = null
+            })
+
+            return inFlightRefresh
+        },
+
         async logout(): Promise<void> {
-            return Promise.resolve()
+            try {
+                await client.post<void>(LOGOUT_ENDPOINT, undefined, {
+                    credentials: 'include',
+                    skipAuthRefresh: true,
+                    skipUnauthorizedHandler: true,
+                })
+            } catch {
+                // Completar siempre el cierre de sesión local aunque falle la petición
+            }
         },
 
         async requestPasswordReset(email: string): Promise<void> {

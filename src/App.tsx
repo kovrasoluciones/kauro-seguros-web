@@ -6,26 +6,90 @@ import { SecurityPage } from './features/security/SecurityPage'
 import { useAppRoute } from './hooks/useAppRoute'
 import { authService } from './services/authService'
 import { httpClient } from './services/httpClient'
-import { clearSession, loadSession, saveSession } from './services/sessionStorage'
-import type { AuthSession } from './types/auth'
+import {
+    clearSession,
+    loadSession,
+    loadSessionMetadata,
+    saveSession,
+    setAuthToken,
+} from './services/sessionStorage'
+import type { AuthSession, StoredSessionMetadata } from './types/auth'
 import { canAccessSecurityModule } from './utils/jwt'
 
 function App() {
     const [session, setSession] = useState<AuthSession | null>(() => loadSession())
+    const [pendingRestoreMetadata, setPendingRestoreMetadata] =
+        useState<StoredSessionMetadata | null>(() =>
+            loadSession() === null ? loadSessionMetadata() : null,
+        )
+    const isRestoringSession = pendingRestoreMetadata !== null
     const [isLoggingOut, setIsLoggingOut] = useState(false)
     const isLoggingOutRef = useRef(false)
     const { route, navigate } = useAppRoute()
     const canAccessSecurity = session !== null && canAccessSecurityModule(session.token)
 
     useEffect(() => {
-        return httpClient.setUnauthorizedHandler(() => {
+        const unregisterUnauthorized = httpClient.setUnauthorizedHandler(() => {
             clearSession()
             setSession(null)
             navigate('/login', { replace: true })
         })
+        const unregisterRefresh = httpClient.setRefreshHandler(async () => {
+            const newToken = await authService.refreshToken()
+            setAuthToken(newToken)
+            setSession((prev) => (prev ? { ...prev, token: newToken } : prev))
+            return newToken
+        })
+        return () => {
+            unregisterUnauthorized()
+            unregisterRefresh()
+        }
     }, [navigate])
 
     useEffect(() => {
+        if (pendingRestoreMetadata === null) {
+            return
+        }
+
+        let cancelled = false
+        authService
+            .refreshToken()
+            .then((token) => {
+                if (cancelled) {
+                    return
+                }
+                const restoredSession: AuthSession = {
+                    token,
+                    user: pendingRestoreMetadata.user,
+                    rememberMe: pendingRestoreMetadata.rememberMe,
+                    authenticatedAt: pendingRestoreMetadata.authenticatedAt,
+                }
+                saveSession(restoredSession)
+                setSession(restoredSession)
+            })
+            .catch(() => {
+                if (cancelled) {
+                    return
+                }
+                clearSession()
+                setSession(null)
+                navigate('/login', { replace: true })
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setPendingRestoreMetadata(null)
+                }
+            })
+
+        return () => {
+            cancelled = true
+        }
+    }, [pendingRestoreMetadata, navigate])
+
+    useEffect(() => {
+        if (isRestoringSession) {
+            return
+        }
         if (session === null) {
             if (route === '/dashboard' || route === '/seguridad') {
                 navigate('/login', { replace: true })
@@ -38,7 +102,7 @@ function App() {
         } else if (route !== '/dashboard' && route !== '/seguridad') {
             navigate('/dashboard', { replace: true })
         }
-    }, [session, route, canAccessSecurity, navigate])
+    }, [isRestoringSession, session, route, canAccessSecurity, navigate])
 
     const handleLoginSuccess = useCallback(
         (newSession: AuthSession) => {
@@ -65,6 +129,14 @@ function App() {
             navigate('/login', { replace: true })
         }
     }, [navigate])
+
+    if (isRestoringSession) {
+        return (
+            <main className="auth-shell" role="status" aria-busy="true" aria-live="polite">
+                <p>Restaurando sesión...</p>
+            </main>
+        )
+    }
 
     if (session !== null) {
         if (route === '/seguridad' && canAccessSecurity) {

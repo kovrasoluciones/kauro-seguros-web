@@ -19,6 +19,7 @@ function createMockService(
     const requestPasswordReset = vi.fn<(email: string) => Promise<void>>(resetImpl)
     const service: AuthService = {
         login: vi.fn<AuthService['login']>(),
+        refreshToken: vi.fn<AuthService['refreshToken']>(),
         logout: vi.fn<AuthService['logout']>(),
         requestPasswordReset,
     }

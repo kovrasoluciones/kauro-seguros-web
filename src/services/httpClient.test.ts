@@ -185,7 +185,6 @@ describe('httpClient', () => {
 
       const client = createHttpClient({
         baseUrl: 'https://api.kauro.es',
-        credentials: 'include',
         fetchImpl: fetchMock,
       })
 
@@ -330,7 +329,7 @@ describe('httpClient', () => {
       expect(onUnauthorized).toHaveBeenCalledTimes(1)
     })
 
-    it('invoca setUnauthorizedHandler en peticiones con credentials include que reciben 401', async () => {
+    it('no invoca el handler en 401 de peticiones públicas sin token Bearer', async () => {
       const onUnauthorized = vi.fn()
       const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
         new Response(null, { status: 401 }),
@@ -347,7 +346,7 @@ describe('httpClient', () => {
         name: 'HttpError',
         status: 401,
       })
-      expect(onUnauthorized).toHaveBeenCalledTimes(1)
+      expect(onUnauthorized).not.toHaveBeenCalled()
     })
 
     it('no invoca el handler en 401 de login sin token ni credentials include', async () => {
@@ -415,6 +414,161 @@ describe('httpClient', () => {
 
       expect(firstHandler).not.toHaveBeenCalled()
       expect(secondHandler).toHaveBeenCalledTimes(1)
+    })
+
+    it('no enmascara HttpError 401 cuando unauthorizedHandler lanza una excepción síncrona', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({ codigoDError: 'SEGUR00004', mensajeDError: 'Sesión expirada.' }),
+          { status: 401 },
+        ),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onUnauthorized: () => {
+          throw new Error('fallo en handler')
+        },
+      })
+
+      await expect(
+        client.get('/api/seguridad/me', { token: 'jwt-1' }),
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 401,
+        code: 'SEGUR00004',
+      })
+    })
+  })
+
+  describe('renovación automática deduplicada ante 401', () => {
+    it('deduplica llamadas concurrentes a refresh y reintenta todas las peticiones con el nuevo token', async () => {
+      let resolveRefresh!: (token: string | null) => void
+      const refreshPromise = new Promise<string | null>((resolve) => {
+        resolveRefresh = resolve
+      })
+      const refreshHandler = vi.fn(() => refreshPromise)
+      const unauthorizedHandler = vi.fn()
+
+      const fetchMock = vi.fn<typeof fetch>((input, init) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>
+        const url =
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url
+        if (headers.Authorization === 'Bearer old-token') {
+          return Promise.resolve(new Response(null, { status: 401 }))
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ url, auth: headers.Authorization }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      })
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onUnauthorized: unauthorizedHandler,
+      })
+      client.setRefreshHandler(refreshHandler)
+
+      const reqA = client.get<{ url: string; auth: string }>('/api/a', { token: 'old-token' })
+      const reqB = client.post<{ url: string; auth: string }>('/api/b', { ok: true }, { token: 'old-token' })
+
+      await Promise.resolve()
+      resolveRefresh('new-token')
+
+      const [resA, resB] = await Promise.all([reqA, reqB])
+
+      expect(refreshHandler).toHaveBeenCalledTimes(1)
+      expect(unauthorizedHandler).not.toHaveBeenCalled()
+      expect(resA).toEqual({ url: 'http://localhost:8080/api/a', auth: 'Bearer new-token' })
+      expect(resB).toEqual({ url: 'http://localhost:8080/api/b', auth: 'Bearer new-token' })
+    })
+
+    it('invoca unauthorizedHandler y no reintenta en bucle cuando el refresh falla o devuelve null', async () => {
+      const refreshHandler = vi.fn(() => Promise.resolve(null))
+      const unauthorizedHandler = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({ codigoDError: 'SEGUR00004', mensajeDError: 'Sesión expirada.' }),
+          { status: 401 },
+        ),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onRefreshToken: refreshHandler,
+        onUnauthorized: unauthorizedHandler,
+      })
+
+      await expect(
+        client.post('/api/seguridad/persistrol', {}, { token: 'expired' }),
+      ).rejects.toMatchObject({ status: 401, code: 'SEGUR00004' })
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(refreshHandler).toHaveBeenCalledTimes(1)
+      expect(unauthorizedHandler).toHaveBeenCalledTimes(1)
+    })
+
+    it('no entra en bucle si el reintento con el nuevo token sigue devolviendo 401', async () => {
+      const refreshHandler = vi.fn(() => Promise.resolve('still-invalid'))
+      const unauthorizedHandler = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+        Promise.resolve(new Response(null, { status: 401 })),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onRefreshToken: refreshHandler,
+        onUnauthorized: unauthorizedHandler,
+      })
+
+      await expect(
+        client.get('/api/seguridad/me', { token: 'old-token' }),
+      ).rejects.toMatchObject({ status: 401 })
+
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(refreshHandler).toHaveBeenCalledTimes(1)
+      expect(unauthorizedHandler).toHaveBeenCalledTimes(1)
+    })
+
+    it('omite el refresh cuando skipAuthRefresh es true y la limpieza respeta handlers nuevos', async () => {
+      const firstRefresh = vi.fn(() => Promise.resolve('t1'))
+      const secondRefresh = vi.fn(() => Promise.resolve('t2'))
+      const unauthorizedHandler = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+        Promise.resolve(new Response(null, { status: 401 })),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onUnauthorized: unauthorizedHandler,
+      })
+      const cleanupFirst = client.setRefreshHandler(firstRefresh)
+      client.setRefreshHandler(secondRefresh)
+      cleanupFirst()
+
+      await expect(
+        client.get('/api/seguridad/me', { token: 'old', skipAuthRefresh: true }),
+      ).rejects.toMatchObject({ status: 401 })
+      expect(firstRefresh).not.toHaveBeenCalled()
+      expect(secondRefresh).not.toHaveBeenCalled()
+      expect(unauthorizedHandler).toHaveBeenCalledTimes(1)
+
+      await expect(
+        client.get('/api/seguridad/me', { token: 'old' }),
+      ).rejects.toMatchObject({ status: 401 })
+      expect(firstRefresh).not.toHaveBeenCalled()
+      expect(secondRefresh).toHaveBeenCalledTimes(1)
     })
   })
 })

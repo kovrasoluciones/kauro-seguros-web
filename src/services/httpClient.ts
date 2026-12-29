@@ -16,11 +16,14 @@ export interface ApiConstraintViolationError {
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+export type RefreshTokenHandler = () => Promise<string | null>
+
 export interface HttpRequestOptions {
     token?: string | null
     headers?: Record<string, string>
     timeoutMs?: number
     credentials?: RequestCredentials
+    skipAuthRefresh?: boolean
     skipUnauthorizedHandler?: boolean
 }
 
@@ -43,6 +46,7 @@ export interface HttpClient {
     ): Promise<TResponse>
     delete<TResponse>(path: string, options?: HttpRequestOptions): Promise<TResponse>
     setUnauthorizedHandler(handler: (() => void) | null): () => void
+    setRefreshHandler(handler: RefreshTokenHandler | null): () => void
 }
 
 export interface HttpClientConfig {
@@ -52,6 +56,7 @@ export interface HttpClientConfig {
     isDev?: boolean
     credentials?: RequestCredentials
     onUnauthorized?: () => void
+    onRefreshToken?: RefreshTokenHandler
 }
 
 const DEFAULT_DEV_API_BASE_URL = 'http://localhost:8080'
@@ -232,7 +237,42 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
     const defaultTimeoutMs = config?.timeoutMs ?? DEFAULT_TIMEOUT_MS
     const isDev = config?.isDev ?? import.meta.env.DEV
     const rawBaseUrl = config?.baseUrl ?? import.meta.env.VITE_API_BASE_URL
+    const defaultCredentials: RequestCredentials = config?.credentials ?? 'include'
     let unauthorizedHandler: (() => void) | null = config?.onUnauthorized ?? null
+    let refreshHandler: RefreshTokenHandler | null = config?.onRefreshToken ?? null
+    let inFlightRefreshPromise: Promise<string | null> | null = null
+
+    function notifyUnauthorized(): void {
+        try {
+            unauthorizedHandler?.()
+        } catch {
+            // Evitar que un fallo síncrono en el handler enmascare el HttpError(401)
+        }
+    }
+
+    function runDeduplicatedRefresh(): Promise<string | null> {
+        if (inFlightRefreshPromise !== null) {
+            return inFlightRefreshPromise
+        }
+
+        const activeHandler = refreshHandler
+        if (activeHandler === null) {
+            return Promise.resolve(null)
+        }
+
+        inFlightRefreshPromise = (async () => {
+            try {
+                const token = await activeHandler()
+                return typeof token === 'string' && token.trim() !== '' ? token : null
+            } catch {
+                return null
+            }
+        })().finally(() => {
+            inFlightRefreshPromise = null
+        })
+
+        return inFlightRefreshPromise
+    }
 
     async function request<TResponse>(
         method: HttpMethod,
@@ -256,20 +296,20 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
             ...options?.headers,
         }
 
+        const hasBearerToken = Boolean(options?.token)
         if (options?.token) {
             headers.Authorization = `Bearer ${options.token}`
         }
 
-        const credentials = options?.credentials ?? config?.credentials
-        const isAuthenticatedRequest = Boolean(options?.token) || credentials === 'include'
+        const credentials = options?.credentials ?? defaultCredentials
 
         try {
             const response = await fetchFn(url, {
                 method,
                 headers,
                 signal: controller.signal,
+                credentials,
                 ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-                ...(credentials ? { credentials } : {}),
             })
 
             if (!response.ok) {
@@ -277,12 +317,22 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
                 const parsedBody = parseJsonSafely(rawText)
                 const parsedError = parseApiError(response.status, parsedBody)
 
-                if (
-                    response.status === 401 &&
-                    isAuthenticatedRequest &&
-                    !options?.skipUnauthorizedHandler
-                ) {
-                    unauthorizedHandler?.()
+                if (response.status === 401 && hasBearerToken) {
+                    if (!options?.skipAuthRefresh && refreshHandler !== null) {
+                        globalThis.clearTimeout(timeoutId)
+                        const newToken = await runDeduplicatedRefresh()
+                        if (newToken !== null) {
+                            return request<TResponse>(method, path, body, {
+                                ...options,
+                                token: newToken,
+                                skipAuthRefresh: true,
+                            })
+                        }
+                    }
+
+                    if (!options?.skipUnauthorizedHandler) {
+                        notifyUnauthorized()
+                    }
                 }
 
                 throw new HttpError(
@@ -355,6 +405,14 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
             return () => {
                 if (unauthorizedHandler === handler) {
                     unauthorizedHandler = null
+                }
+            }
+        },
+        setRefreshHandler(handler: RefreshTokenHandler | null): () => void {
+            refreshHandler = handler
+            return () => {
+                if (refreshHandler === handler) {
+                    refreshHandler = null
                 }
             }
         },

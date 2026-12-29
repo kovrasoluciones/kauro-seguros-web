@@ -18,6 +18,10 @@ export interface LoginResponseDto {
     apellido2DUsuario: string | null
 }
 
+export interface RefreshResponseDto {
+    token: string
+}
+
 export interface AuthUser {
     email: string
     name: string
@@ -26,10 +30,16 @@ export interface AuthUser {
     lastName2: string | null
 }
 
+export interface StoredSessionMetadata {
+    user: AuthUser
+    rememberMe: boolean
+    authenticatedAt: string
+}
+
 export interface AuthSession {
     /**
-     * Almacenamiento temporal del JWT en cliente hasta la migración a
-     * refresh token en cookie HttpOnly (kovrasoluciones/kauro-seguros#7).
+     * Access token JWT mantenido estrictamente en memoria en cliente; nunca se
+     * persiste en localStorage ni en sessionStorage.
      */
     token: string
     user: AuthUser
@@ -37,7 +47,14 @@ export interface AuthSession {
     authenticatedAt: string
 }
 
-export type AuthErrorCode = | 'INVALID_CREDENTIALS' | 'VALIDATION_ERROR' | 'NETWORK_ERROR' | 'TIMEOUT' | 'SERVER_ERROR' | 'CONFIG_ERROR'
+export type AuthErrorCode =
+    | 'INVALID_CREDENTIALS'
+    | 'SESSION_EXPIRED'
+    | 'VALIDATION_ERROR'
+    | 'NETWORK_ERROR'
+    | 'TIMEOUT'
+    | 'SERVER_ERROR'
+    | 'CONFIG_ERROR'
 
 export class AuthError extends Error {
     readonly code: AuthErrorCode
@@ -60,6 +77,7 @@ export class AuthError extends Error {
 
 export interface AuthService {
     login(credentials: LoginCredentials): Promise<AuthSession>
+    refreshToken(): Promise<string>
     logout(): Promise<void>
     requestPasswordReset(email: string): Promise<void>
 }
