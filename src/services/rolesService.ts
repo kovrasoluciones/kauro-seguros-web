@@ -7,6 +7,7 @@ import type {
 } from '../types/roles'
 import { HttpError, httpClient } from './httpClient'
 import type { HttpClient } from './httpClient'
+import { mapDomainHttpError } from './serviceErrorMapper'
 
 const PERSIST_ROLE_ENDPOINT = '/api/seguridad/persistrol'
 
@@ -24,65 +25,14 @@ function isValidCreateRoleResponse(value: unknown): value is CreateRoleResponseD
 }
 
 function mapHttpErrorToRoleError(error: HttpError): RoleError {
-    if (error.status === 401) {
-        return new RoleError(
-            'UNAUTHORIZED',
-            'Tu sesión ha expirado o el token ya no es válido. Vuelve a iniciar sesión.',
-            {
-                backendCode: error.code,
-                status: error.status,
-            },
-        )
-    }
-    if (error.status === 403) {
-        return new RoleError(
-            'FORBIDDEN',
-            'No tienes permisos para crear roles.',
-            {
-                backendCode: error.code,
-                status: error.status,
-            },
-        )
-    }
-    if (error.status === 409) {
-        return new RoleError(
-            'CONFLICT',
-            error.message || 'Ya existe un rol con ese código.',
-            {
-                backendCode: error.code,
-                status: error.status,
-            },
-        )
-    }
-    if (error.status === 400) {
-        return new RoleError('VALIDATION_ERROR', error.message, {
-            backendCode: error.code,
-            status: error.status,
-            violations: error.violations,
-        })
-    }
-    if (error.code === 'TIMEOUT') {
-        return new RoleError('TIMEOUT', error.message, {
-            backendCode: error.code,
-            status: error.status,
-        })
-    }
-    if (error.code === 'CONFIG_ERROR') {
-        return new RoleError('CONFIG_ERROR', error.message, {
-            backendCode: error.code,
-            status: error.status,
-        })
-    }
-    if (error.code === 'NETWORK_ERROR') {
-        return new RoleError('NETWORK_ERROR', error.message, {
-            backendCode: error.code,
-            status: error.status,
-        })
-    }
-    return new RoleError('SERVER_ERROR', error.message, {
-        backendCode: error.code,
-        status: error.status,
-    })
+    return mapDomainHttpError(
+        error,
+        (code, message, options) => new RoleError(code, message, options),
+        {
+            forbidden: 'No tienes permisos para crear roles.',
+            conflictFallback: 'Ya existe un rol con ese código.',
+        },
+    )
 }
 
 export function createRolesService(client: HttpClient = httpClient): RolesService {
