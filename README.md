@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `26-refactorseguridad-desacoplar-estilos-compartidos-de-appheader-y-formularios-y-reforzar-pruebas-de-navegación` (desacoplamiento CSS y pruebas de navegación — #26)
+
+- **Estilos compartidos desacoplados (`src/components/AppHeader.css`, `src/styles/forms.css`):** extraídos los estilos del shell/encabezado privado desde `DashboardPage.css` a `AppHeader.css` (importado por `AppHeader.tsx`) y las primitivas de formulario (`.form-field`, `.input-error`, `.password-wrapper`, `.password-toggle`, `.field-error`, `.spinner`) desde `LoginPage.css` a `src/styles/forms.css` (importado explícitamente por `LoginPage`, `ForgotPasswordPage`, `SecurityPage`, `CreateRoleForm` y `CreateUserForm`).
+- **Autocompletado de código de rol (`src/features/security/CreateRoleForm.tsx`):** añadido `autoComplete="off"` al campo `#role-code` y aserción correspondiente en `SecurityPage.test.tsx`.
+- **Cobertura de navegación (`src/App.test.tsx`):** añadidas pruebas integradas de inicio de sesión explícito con `ROLBYADMIN`, navegación `popstate` (Atrás/Adelante entre `/dashboard` y `/seguridad`) y bloqueo de `popstate` hacia `/seguridad` sin rol autorizado y sin sesión.
+- **Verificación:** `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 41 ficheros), `npx tsc --noEmit` (sin errores), `npm test` (`15 passed (15)`, `175 passed (175)` en `27.82s`) y `npm run build` (`tsc -b && vite build`, `built in 365ms`).
+
 ### 2026-12-29 — `21-choresetup-retirar-del-índice-de-git-los-archivos-de-netbeans-nbproject` (exclusión de metadatos de NetBeans del índice Git — #21)
 
 - **Índice de Git (`nbproject/`):** ejecutado `git rm -r --cached nbproject` retirando `nbproject/project.properties` y `nbproject/project.xml` del seguimiento sin eliminarlos del disco local.
@@ -205,6 +212,7 @@ kauro-seguros-web/
 │   └── favicon.svg
 ├── src/
 │   ├── components/
+│   │   ├── AppHeader.css
 │   │   ├── AppHeader.tsx
 │   │   └── BrandMark.tsx
 │   ├── features/
@@ -243,6 +251,8 @@ kauro-seguros-web/
 │   │   ├── sessionStorage.ts
 │   │   ├── usersService.test.ts
 │   │   └── usersService.ts
+│   ├── styles/
+│   │   └── forms.css
 │   ├── test/
 │   │   └── setup.ts
 │   ├── types/

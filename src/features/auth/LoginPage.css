@@ -179,109 +179,6 @@
     gap: 18px;
 }
 
-.form-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.form-field label {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-h);
-}
-
-.form-field input[type='email'],
-.form-field input[type='password'],
-.form-field input[type='text'] {
-    width: 100%;
-    min-height: 44px;
-    padding: 10px 14px;
-    border: 1px solid var(--border-strong);
-    border-radius: 10px;
-    background: var(--input-bg);
-    color: var(--text-h);
-    font-family: inherit;
-    font-size: 0.95rem;
-    line-height: 1.4;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.form-field input::placeholder {
-    color: var(--text-muted);
-}
-
-.form-field input:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 1px;
-    border-color: var(--primary);
-}
-
-.form-field input:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-}
-
-.form-field input.input-error {
-    border-color: var(--danger);
-}
-
-.form-field input.input-error:focus-visible {
-    outline-color: var(--danger);
-    border-color: var(--danger);
-}
-
-.password-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-}
-
-.password-wrapper input {
-    padding-right: 104px;
-}
-
-.password-toggle {
-    position: absolute;
-    right: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 6px 10px;
-    border: none;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.password-toggle:hover:not(:disabled) {
-    background: var(--surface-subtle);
-    color: var(--text-h);
-}
-
-.password-toggle:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 1px;
-}
-
-.password-toggle:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.field-error {
-    margin: 0;
-    font-size: 0.85rem;
-    line-height: 1.4;
-    color: var(--danger-text);
-    font-weight: 500;
-}
-
 .auth-options {
     display: flex;
     align-items: center;
@@ -361,21 +258,6 @@
 .auth-submit:disabled {
     opacity: 0.72;
     cursor: not-allowed;
-}
-
-.spinner {
-    width: 16px;
-    height: 16px;
-    border: 2px solid rgba(255, 255, 255, 0.35);
-    border-top-color: currentColor;
-    border-radius: 50%;
-    animation: auth-spin 0.7s linear infinite;
-}
-
-@keyframes auth-spin {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 @media (max-width: 899px) {

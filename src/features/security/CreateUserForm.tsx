@@ -6,6 +6,7 @@ import type { CreateUserResponseDto, UsersService } from '../../types/users'
 import { mapApiViolations } from '../../utils/violationMapper'
 import { hasUserFormErrors, validateUserForm } from './userValidation'
 import type { UserFormErrors } from './userValidation'
+import '../../styles/forms.css'
 
 const USER_VIOLATION_FIELDS: Readonly<Record<string, keyof UserFormErrors>> = {
     emailDUsuario: 'email',

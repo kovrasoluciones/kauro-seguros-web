@@ -8,6 +8,7 @@ import type { RolesService } from '../../types/roles'
 import type { UsersService } from '../../types/users'
 import { CreateRoleForm } from './CreateRoleForm'
 import { CreateUserForm } from './CreateUserForm'
+import '../../styles/forms.css'
 import './SecurityPage.css'
 
 type SecuritySection = 'roles' | 'users'
