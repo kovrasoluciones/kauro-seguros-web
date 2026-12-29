@@ -500,6 +500,9 @@ describe('App - flujo de autenticación integrado con API', () => {
     await user.click(screen.getByRole('button', { name: 'Crear rol' }))
 
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Tu sesión ha expirado. Vuelve a iniciar sesión.',
+    )
     await waitFor(() => {
       expect(window.location.pathname).toBe('/login')
     })
@@ -508,6 +511,16 @@ describe('App - flujo de autenticación integrado con API', () => {
     expect(loadSession()).toBeNull()
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse(VALID_LOGIN_RESPONSE, 200))
+    await user.type(screen.getByLabelText('Correo electrónico'), 'laura@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Bienvenido al área privada' }),
+    ).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/dashboard')
   })
 
   it('restaura la sesión en memoria al recargar la página mediante /refresh cuando existen metadatos', async () => {

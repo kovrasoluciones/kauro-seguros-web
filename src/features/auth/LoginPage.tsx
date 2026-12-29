@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent, MouseEvent } from 'react'
 import { BrandMark } from '../../components/BrandMark'
 import { PasswordInput } from '../../components/PasswordInput'
+import { useDeferredFocus } from '../../hooks/useDeferredFocus'
 import { authService } from '../../services/authService'
 import { AuthError } from '../../types/auth'
 import type { AuthService, AuthSession } from '../../types/auth'
@@ -20,12 +21,16 @@ export interface LoginPageProps {
     onLoginSuccess: (session: AuthSession) => void
     onNavigateForgotPassword: () => void
     service?: AuthService
+    notice?: string | null
+    onDismissNotice?: () => void
 }
 
 export function LoginPage({
     onLoginSuccess,
     onNavigateForgotPassword,
     service = authService,
+    notice,
+    onDismissNotice,
 }: LoginPageProps) {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
@@ -35,14 +40,7 @@ export function LoginPage({
     const [authError, setAuthError] = useState<string | null>(null)
     const emailInputRef = useRef<HTMLInputElement>(null)
     const passwordInputRef = useRef<HTMLInputElement>(null)
-    const pendingFocusRef = useRef<HTMLInputElement | null>(null)
-
-    useEffect(() => {
-        if (!isSubmitting && pendingFocusRef.current) {
-            pendingFocusRef.current.focus()
-            pendingFocusRef.current = null
-        }
-    }, [isSubmitting])
+    const { scheduleFocus } = useDeferredFocus(isSubmitting)
     const handleEmailChange = (value: string) => {
         setEmail(value)
         if (fieldErrors.email) {
@@ -50,6 +48,9 @@ export function LoginPage({
         }
         if (authError) {
             setAuthError(null)
+        }
+        if (notice) {
+            onDismissNotice?.()
         }
     }
 
@@ -60,6 +61,9 @@ export function LoginPage({
         }
         if (authError) {
             setAuthError(null)
+        }
+        if (notice) {
+            onDismissNotice?.()
         }
     }
 
@@ -74,6 +78,9 @@ export function LoginPage({
             return
         }
         setAuthError(null)
+        if (notice) {
+            onDismissNotice?.()
+        }
         const validationErrors = validateLoginForm(email, password)
         setFieldErrors(validationErrors)
         if (hasLoginFormErrors(validationErrors)) {
@@ -102,9 +109,9 @@ export function LoginPage({
                     if (hasLoginFormErrors(mappedErrors)) {
                         setFieldErrors(mappedErrors)
                         if (mappedErrors.email) {
-                            pendingFocusRef.current = emailInputRef.current
+                            scheduleFocus(emailInputRef.current)
                         } else if (mappedErrors.password) {
-                            pendingFocusRef.current = passwordInputRef.current
+                            scheduleFocus(passwordInputRef.current)
                         }
                         setAuthError(unmappedMessages.length > 0 ? unmappedMessages.join(' ') : null)
                     } else {
@@ -153,6 +160,11 @@ export function LoginPage({
                             Introduce tu correo electrónico y tu contraseña para acceder.
                         </p>
                     </header>
+                    {notice && !authError && (
+                        <div className="auth-info-box" role="status" aria-live="polite">
+                            {notice}
+                        </div>
+                    )}
                     {authError && (
                         <div className="auth-alert" role="alert" aria-live="assertive">
                             {authError}

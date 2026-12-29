@@ -1,35 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { createMockHttpClient } from '../test/mockHttpClient'
 import { UserError } from '../types/users'
 import { HttpError } from './httpClient'
-import type { HttpClient, HttpRequestOptions } from './httpClient'
 import { createUsersService } from './usersService'
-
-type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
-type GetFn = (path: string, options?: HttpRequestOptions) => Promise<unknown>
-type HandlerFn = (handler: (() => void) | null) => () => void
-type RefreshHandlerFn = (handler: (() => Promise<string | null>) | null) => () => void
-
-function createMockClient(impl: PostFn) {
-    const postMock = vi.fn<PostFn>(impl)
-    const unusedGetMock = vi.fn<GetFn>(() => Promise.reject(new Error('Not implemented')))
-    const unusedBodyMock = vi.fn<PostFn>(() => Promise.reject(new Error('Not implemented')))
-    const setUnauthorizedHandlerMock = vi.fn<HandlerFn>(() => () => {})
-    const setRefreshHandlerMock = vi.fn<RefreshHandlerFn>(() => () => {})
-    const client: HttpClient = {
-        get: unusedGetMock as HttpClient['get'],
-        post: postMock as HttpClient['post'],
-        put: unusedBodyMock as HttpClient['put'],
-        patch: unusedBodyMock as HttpClient['patch'],
-        delete: unusedGetMock as HttpClient['delete'],
-        setUnauthorizedHandler: setUnauthorizedHandlerMock,
-        setRefreshHandler: setRefreshHandlerMock,
-    }
-    return { client, postMock }
-}
 
 describe('usersService', () => {
     it('envía datos normalizados (email en minúsculas y password intacta) con Bearer token', async () => {
-        const { client, postMock } = createMockClient(() =>
+        const { client, postMock } = createMockHttpClient(() =>
             Promise.resolve({
                 emailDUsuario: 'ana@kovra.es',
                 nombreDUsuario: 'ANA',
@@ -70,7 +47,7 @@ describe('usersService', () => {
     })
 
     it('envía apellido2DUsuario como null cuando está vacío o solo contiene espacios', async () => {
-        const { client, postMock } = createMockClient(() =>
+        const { client, postMock } = createMockHttpClient(() =>
             Promise.resolve({
                 emailDUsuario: 'ana@kovra.es',
                 nombreDUsuario: 'ANA',
@@ -102,7 +79,7 @@ describe('usersService', () => {
         const violations = [
             { field: 'persistUsuario.requestUsuario.emailDUsuario', message: 'El formato del email no es válido.' },
         ]
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(
                 new HttpError(
                     400,
@@ -129,7 +106,7 @@ describe('usersService', () => {
     })
 
     it('mapea HttpError 401 a UserError UNAUTHORIZED', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(new HttpError(401, 'HTTP_401', 'El correo o la contraseña no son correctos.')),
         )
         const service = createUsersService(client)
@@ -148,7 +125,7 @@ describe('usersService', () => {
     })
 
     it('mapea HttpError 403 a UserError FORBIDDEN', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(new HttpError(403, 'HTTP_403', 'Forbidden')),
         )
         const service = createUsersService(client)
@@ -167,7 +144,7 @@ describe('usersService', () => {
     })
 
     it('mapea HttpError 409 (SEGUR00006) a UserError CONFLICT', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(
                 new HttpError(409, 'SEGUR00006', 'Ya existe un usuario para el email ana@kovra.es.'),
             ),
@@ -209,7 +186,7 @@ describe('usersService', () => {
         ] as const
 
         for (const testCase of cases) {
-            const { client } = createMockClient(() => Promise.reject(testCase.err))
+            const { client } = createMockHttpClient(() => Promise.reject(testCase.err))
             const service = createUsersService(client)
 
             await expect(
@@ -226,7 +203,7 @@ describe('usersService', () => {
     })
 
     it('rechaza con UserError SERVER_ERROR si la respuesta no tiene la forma esperada', async () => {
-        const { client } = createMockClient(() => Promise.resolve({ emailDUsuario: '' }))
+        const { client } = createMockHttpClient(() => Promise.resolve({ emailDUsuario: '' }))
         const service = createUsersService(client)
 
         await expect(
@@ -238,7 +215,7 @@ describe('usersService', () => {
     })
 
     it('envuelve errores inesperados no-HttpError en UserError SERVER_ERROR', async () => {
-        const { client } = createMockClient(() => Promise.reject(new Error('fallo inesperado')))
+        const { client } = createMockHttpClient(() => Promise.reject(new Error('fallo inesperado')))
         const service = createUsersService(client)
 
         await expect(

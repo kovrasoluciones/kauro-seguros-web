@@ -83,6 +83,14 @@ describe('httpClient', () => {
         violations: [],
       })
     })
+
+    it('usa mensaje genérico de sesión expirada para 401 autenticado sin cuerpo JSON', () => {
+      expect(parseApiError(401, null, { isAuthenticatedRequest: true })).toEqual({
+        code: 'HTTP_401',
+        message: 'Tu sesión ha expirado o no estás autorizado. Vuelve a iniciar sesión.',
+        violations: [],
+      })
+    })
   })
 
   describe('post', () => {
@@ -451,6 +459,26 @@ describe('httpClient', () => {
         name: 'HttpError',
         status: 401,
         code: 'SEGUR00004',
+      })
+    })
+
+    it('rechaza con mensaje genérico de sesión expirada ante 401 autenticado con cuerpo vacío', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(null, { status: 401 }),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+      })
+
+      await expect(
+        client.get('/api/seguridad/me', { token: 'jwt-1' }),
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 401,
+        code: 'HTTP_401',
+        message: 'Tu sesión ha expirado o no estás autorizado. Vuelve a iniciar sesión.',
       })
     })
   })
