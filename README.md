@@ -4,6 +4,12 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `15-choretest-cubrir-fallback-tras-localstorage-corrupto-y-config_error-en-servicios-de-autenticación` (cobertura de casos borde en tests de autenticación — #15)
+
+- **Fallback tras JSON corrupto (`src/services/sessionStorage.test.ts`):** añadido test que verifica que `loadSession()` elimina la clave corrupta en `localStorage` y hace fallback a la sesión válida almacenada en `sessionStorage`.
+- **Cobertura de `CONFIG_ERROR` (`src/services/authService.test.ts`):** añadido el caso `HttpError(0, 'CONFIG_ERROR', ...)` → `AuthError('CONFIG_ERROR', ...)` en la tabla `it.each`, preservando mensaje y código original.
+- **Pruebas y verificación:** sin cambios en código de producción; `npm test` (`15 passed (15)`, `161 passed (161)` en `29.34s`), `npm run lint` (`oxlint`, 131 reglas type-aware, 0 warnings / 0 errors en 41 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 430ms`).
+
 ### 2026-12-28 — `13-feathttp-ampliar-httpclient-con-verbos-rest-manejo-global-de-401httponly-y-mapeo-de-violations-por-campo` (verbos REST, manejo global de 401 y mapeo de violations — #13)
 
 - **Cliente HTTP ampliado (`src/services/httpClient.ts`):** añadidos los verbos `get`, `put`, `patch` y `delete` junto a `post` compartiendo un helper interno `request` con timeout (`AbortController`), validación de `VITE_API_BASE_URL`, envío condicional de `Content-Type: application/json`, soporte de respuestas `204 No Content` y `credentials`.
