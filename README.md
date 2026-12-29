@@ -1,8 +1,14 @@
 # kauro-seguros-web
 
-Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, TypeScript y Vite.
+Aplicación frontend web de Kauro Seguros (`v1.1.0`) desarrollada con React, TypeScript y Vite.
 
 ## Últimos cambios
+
+### 2026-12-29 — `v1.1.0` (release v1.1.0)
+
+- **Incremento de versión (`package.json`, `package-lock.json`, `README.md`):** actualizada la versión de `1.0.0` a `1.1.0` tras completar el ciclo de autenticación con cookie `HttpOnly`, módulo de Seguridad, cliente HTTP endurecido, fallback SPA, refactors compartidos y reglas estrictas de promesas.
+- **Historial de cambios (`CHANGELOG.md`):** creado changelog en formato Keep a Changelog consolidando las novedades de `v1.1.0` y el hito inicial `v1.0.0`.
+- **Verificación de release:** `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 48 ficheros), `npx tsc --noEmit` y `npx tsc -p tsconfig.app.json --noEmit --incremental false` (`0` errores), `npm test` (`18 passed (18)`, `193 passed (193)` en `26.75s`) y `npm run build` (`tsc -b && vite build`, `built in 312ms`, `dist/_redirects` verificado).
 
 ### 2026-12-29 — `35-refactorauth-evitar-condiciones-de-carrera-entre-refresh-y-logout-sincronizar-estado-en-memoria-y-estilizar-la-vista-de-restauración-de-sesión` (consistencia de sesión en memoria y vista de restauración — #35)
 
@@ -306,6 +312,7 @@ kauro-seguros-web/
 ├── .env.example
 ├── .gitignore
 ├── .oxlintrc.json
+├── CHANGELOG.md
 ├── index.html
 ├── package.json
 ├── package-lock.json
