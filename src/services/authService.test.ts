@@ -106,6 +106,16 @@ describe('authService', () => {
             expectedCode: 'TIMEOUT',
             expectedMessage: 'La solicitud ha tardado demasiado tiempo.',
         },
+        {
+            caso: 'error de configuración',
+            httpError: new HttpError(
+                0,
+                'CONFIG_ERROR',
+                'La URL base de la API (VITE_API_BASE_URL) no está configurada.',
+            ),
+            expectedCode: 'CONFIG_ERROR',
+            expectedMessage: 'La URL base de la API (VITE_API_BASE_URL) no está configurada.',
+        },
     ])('traduce HttpError ($caso) a AuthError', async ({ httpError, expectedCode, expectedMessage }) => {
         const { client } = createMockClient(() => Promise.reject(httpError))
         const service = createAuthService(client)

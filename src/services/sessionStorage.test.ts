@@ -82,6 +82,15 @@ describe('sessionStorage', () => {
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
+  it('limpia JSON corrupto en localStorage y hace fallback a la sesión válida de sessionStorage', () => {
+    const tempSession = createSampleSession({ rememberMe: false, token: 'session.valid.token' })
+    window.localStorage.setItem(SESSION_STORAGE_KEY, '{json-invalido')
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(tempSession))
+
+    expect(loadSession()).toEqual(tempSession)
+    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  })
+
   it('devuelve null y elimina la clave si sessionStorage contiene JSON corrupto', () => {
     window.sessionStorage.setItem(SESSION_STORAGE_KEY, '{json-invalido')
 
