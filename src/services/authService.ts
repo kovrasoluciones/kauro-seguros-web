@@ -42,6 +42,7 @@ function mapHttpErrorToAuthError(error: HttpError): AuthError {
         return new AuthError('VALIDATION_ERROR', error.message, {
             backendCode: error.code,
             status: error.status,
+            violations: error.violations,
         })
     }
     if (error.code === 'TIMEOUT') {

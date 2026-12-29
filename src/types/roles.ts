@@ -1,3 +1,5 @@
+import type { ApiViolation } from '../services/httpClient'
+
 export interface CreateRoleInput {
     code: string
     description: string
@@ -27,17 +29,19 @@ export class RoleError extends Error {
     readonly code: RoleErrorCode
     readonly backendCode?: string
     readonly status?: number
+    readonly violations: ApiViolation[]
 
     constructor(
         code: RoleErrorCode,
         message: string,
-        options?: { backendCode?: string; status?: number },
+        options?: { backendCode?: string; status?: number; violations?: ApiViolation[] },
     ) {
         super(message)
         this.name = 'RoleError'
         this.code = code
         this.backendCode = options?.backendCode
         this.status = options?.status
+        this.violations = options?.violations ?? []
     }
 }
 

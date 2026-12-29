@@ -364,4 +364,83 @@ describe('LoginPage', () => {
     await user.click(forgotLink)
     expect(onNavigateForgotPassword).toHaveBeenCalledTimes(1)
   })
+
+  it('mapea violations 400 del backend al campo correspondiente y muestra las no mapeadas en la alerta global', async () => {
+    const user = userEvent.setup()
+    const error = new AuthError(
+      'VALIDATION_ERROR',
+      'El correo no es válido en el servidor. Error general del formulario.',
+      {
+        backendCode: 'CONSTRAINT_VIOLATION',
+        status: 400,
+        violations: [
+          {
+            field: 'login.requestLogin.emailDUsuario',
+            message: 'El correo no es válido en el servidor.',
+          },
+          {
+            field: 'login.requestLogin.campoDesconocido',
+            message: 'Error general del formulario.',
+          },
+        ],
+      },
+    )
+    const { service } = createMockService(() => Promise.reject(error))
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={vi.fn()}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    const emailInput = screen.getByLabelText('Correo electrónico')
+    await user.type(emailInput, 'usuario@kauroseguros.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    expect(await screen.findByText('El correo no es válido en el servidor.')).toBeInTheDocument()
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    expect(emailInput).toHaveAttribute('aria-describedby', 'login-email-error')
+    expect(screen.getByText('Error general del formulario.')).toHaveClass('auth-alert')
+    await waitFor(() => {
+      expect(emailInput).toHaveFocus()
+    })
+  })
+
+  it('no muestra alerta global cuando todas las violations 400 se mapean a campos visibles', async () => {
+    const user = userEvent.setup()
+    const error = new AuthError('VALIDATION_ERROR', 'El correo no es válido en el servidor.', {
+      backendCode: 'CONSTRAINT_VIOLATION',
+      status: 400,
+      violations: [
+        {
+          field: 'login.requestLogin.emailDUsuario',
+          message: 'El correo no es válido en el servidor.',
+        },
+      ],
+    })
+    const { service } = createMockService(() => Promise.reject(error))
+
+    const { container } = render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={vi.fn()}
+        onNavigateForgotPassword={vi.fn()}
+      />,
+    )
+
+    const emailInput = screen.getByLabelText('Correo electrónico')
+    await user.type(emailInput, 'usuario@kauroseguros.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    expect(await screen.findByText('El correo no es válido en el servidor.')).toBeInTheDocument()
+    expect(container.querySelector('.auth-alert')).toBeNull()
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => {
+      expect(emailInput).toHaveFocus()
+    })
+  })
 })

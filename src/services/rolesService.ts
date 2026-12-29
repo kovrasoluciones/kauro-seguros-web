@@ -58,6 +58,7 @@ function mapHttpErrorToRoleError(error: HttpError): RoleError {
         return new RoleError('VALIDATION_ERROR', error.message, {
             backendCode: error.code,
             status: error.status,
+            violations: error.violations,
         })
     }
     if (error.code === 'TIMEOUT') {

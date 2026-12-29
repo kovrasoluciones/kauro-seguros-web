@@ -386,6 +386,47 @@ describe('App - flujo de autenticación integrado con API', () => {
     expect(window.location.pathname).toBe('/recuperar-contrasena')
   })
 
+  it('limpia la sesión y redirige a /login cuando una petición autenticada responde 401', async () => {
+    const adminToken = createFakeJwt(['ROLGESSEGU'])
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(
+        { codigoDError: 'SEGUR00004', mensajeDError: 'Sesión expirada.' },
+        401,
+      ),
+    )
+
+    window.localStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        token: adminToken,
+        user: {
+          email: 'laura@kovra.es',
+          name: 'Laura Gómez Ruiz',
+          firstName: 'Laura',
+          lastName1: 'Gómez',
+          lastName2: 'Ruiz',
+        },
+        rememberMe: true,
+        authenticatedAt: '2026-12-28T12:00:00.000Z',
+      }),
+    )
+    window.history.replaceState(null, '', '/seguridad')
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(await screen.findByLabelText('Código de rol'), 'ROLNUEVO00')
+    await user.type(screen.getByLabelText('Descripción del rol'), 'Nuevo rol')
+    await user.click(screen.getByRole('button', { name: 'Crear rol' }))
+
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/login')
+    })
+    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+    expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  })
+
   it('redirige a /login al intentar acceder a /seguridad sin sesión activa', async () => {
     window.history.replaceState(null, '', '/seguridad')
     render(<App />)

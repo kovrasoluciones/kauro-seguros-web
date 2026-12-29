@@ -5,11 +5,21 @@ import type { HttpClient, HttpRequestOptions } from './httpClient'
 import { createUsersService } from './usersService'
 
 type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
+type GetFn = (path: string, options?: HttpRequestOptions) => Promise<unknown>
+type HandlerFn = (handler: (() => void) | null) => () => void
 
 function createMockClient(impl: PostFn) {
     const postMock = vi.fn<PostFn>(impl)
+    const unusedGetMock = vi.fn<GetFn>(() => Promise.reject(new Error('Not implemented')))
+    const unusedBodyMock = vi.fn<PostFn>(() => Promise.reject(new Error('Not implemented')))
+    const setUnauthorizedHandlerMock = vi.fn<HandlerFn>(() => () => {})
     const client: HttpClient = {
+        get: unusedGetMock as HttpClient['get'],
         post: postMock as HttpClient['post'],
+        put: unusedBodyMock as HttpClient['put'],
+        patch: unusedBodyMock as HttpClient['patch'],
+        delete: unusedGetMock as HttpClient['delete'],
+        setUnauthorizedHandler: setUnauthorizedHandlerMock,
     }
     return { client, postMock }
 }
@@ -85,9 +95,19 @@ describe('usersService', () => {
         expect(result.apellido2DUsuario).toBeNull()
     })
 
-    it('mapea HttpError 400 a UserError VALIDATION_ERROR', async () => {
+    it('mapea HttpError 400 a UserError VALIDATION_ERROR preservando violations', async () => {
+        const violations = [
+            { field: 'persistUsuario.requestUsuario.emailDUsuario', message: 'El formato del email no es válido.' },
+        ]
         const { client } = createMockClient(() =>
-            Promise.reject(new HttpError(400, 'CONSTRAINT_VIOLATION', 'El formato del email no es válido.')),
+            Promise.reject(
+                new HttpError(
+                    400,
+                    'CONSTRAINT_VIOLATION',
+                    'El formato del email no es válido.',
+                    violations,
+                ),
+            ),
         )
         const service = createUsersService(client)
 
@@ -101,6 +121,7 @@ describe('usersService', () => {
             code: 'VALIDATION_ERROR',
             status: 400,
             message: 'El formato del email no es válido.',
+            violations,
         })
     })
 

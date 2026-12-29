@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { AuthSession } from '../../types/auth'
@@ -207,6 +207,52 @@ describe('SecurityPage', () => {
             expect(screen.getByRole('button', { name: 'Crear rol' })).toBeEnabled()
         },
     )
+
+    it('mapea violations 400 del backend en el alta de rol y muestra las no mapeadas en alerta global', async () => {
+        const createRole = vi.fn<RolesService['createRole']>().mockRejectedValue(
+            new RoleError(
+                'VALIDATION_ERROR',
+                'Código de rol no permitido. Regla general incumplida.',
+                {
+                    backendCode: 'CONSTRAINT_VIOLATION',
+                    status: 400,
+                    violations: [
+                        {
+                            field: 'persistRol.requestRol.codigoDRol',
+                            message: 'Código de rol no permitido.',
+                        },
+                        {
+                            field: 'persistRol.requestRol.otros',
+                            message: 'Regla general incumplida.',
+                        },
+                    ],
+                },
+            ),
+        )
+        const user = userEvent.setup()
+
+        render(
+            <SecurityPage
+                session={MOCK_SESSION}
+                onBackToDashboard={vi.fn()}
+                onLogout={vi.fn()}
+                service={{ createRole }}
+            />,
+        )
+
+        const codeInput = screen.getByLabelText('Código de rol')
+        await user.type(codeInput, 'ROLNUEVO00')
+        await user.type(screen.getByLabelText('Descripción del rol'), 'Descripción válida')
+        await user.click(screen.getByRole('button', { name: 'Crear rol' }))
+
+        expect(await screen.findByText('Código de rol no permitido.')).toBeInTheDocument()
+        expect(codeInput).toHaveAttribute('aria-invalid', 'true')
+        expect(codeInput).toHaveAttribute('aria-describedby', 'role-code-hint role-code-error')
+        expect(screen.getByText('Regla general incumplida.')).toHaveClass('security-alert-error')
+        await waitFor(() => {
+            expect(codeInput).toHaveFocus()
+        })
+    })
 
     it('invoca onBackToDashboard al pulsar el enlace de regreso', async () => {
         const onBackToDashboard = vi.fn()
@@ -516,5 +562,59 @@ describe('SecurityPage', () => {
                 expect(screen.getByRole('button', { name: 'Crear usuario' })).toBeEnabled()
             },
         )
+
+        it('mapea violations 400 del backend al campo correspondiente y muestra las no mapeadas en alerta global', async () => {
+            const createUser = vi.fn<UsersService['createUser']>().mockRejectedValue(
+                new UserError(
+                    'VALIDATION_ERROR',
+                    'El dominio del correo no está permitido. Política global rechazada.',
+                    {
+                        backendCode: 'CONSTRAINT_VIOLATION',
+                        status: 400,
+                        violations: [
+                            {
+                                field: 'persistUsuario.requestUsuario.emailDUsuario',
+                                message: 'El dominio del correo no está permitido.',
+                            },
+                            {
+                                field: 'persistUsuario.requestUsuario.reglaGlobal',
+                                message: 'Política global rechazada.',
+                            },
+                        ],
+                    },
+                ),
+            )
+            const user = userEvent.setup()
+
+            render(
+                <SecurityPage
+                    session={MOCK_SESSION}
+                    onBackToDashboard={vi.fn()}
+                    onLogout={vi.fn()}
+                    service={{ createRole: vi.fn() }}
+                    userService={{ createUser }}
+                />,
+            )
+            await openUsersSection(user)
+
+            const emailInput = screen.getByLabelText('Correo electrónico')
+            await user.type(emailInput, 'ana@kovra.es')
+            await user.type(screen.getByLabelText('Nombre'), 'Ana')
+            await user.type(screen.getByLabelText('Primer apellido'), 'López')
+            await user.type(screen.getByLabelText('Contraseña'), 'ClaveSegura1!')
+            await user.click(screen.getByRole('button', { name: 'Crear usuario' }))
+
+            expect(
+                await screen.findByText('El dominio del correo no está permitido.'),
+            ).toBeInTheDocument()
+            expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+            expect(emailInput).toHaveAttribute('aria-describedby', 'user-email-error')
+            expect(screen.getByText('Política global rechazada.')).toHaveClass(
+                'security-alert-error',
+            )
+            await waitFor(() => {
+                expect(emailInput).toHaveFocus()
+            })
+        })
     })
 })

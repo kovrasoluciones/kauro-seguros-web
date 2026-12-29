@@ -1,3 +1,5 @@
+import type { ApiViolation } from '../services/httpClient'
+
 export interface LoginCredentials {
     email: string
     password: string
@@ -41,16 +43,18 @@ export class AuthError extends Error {
     readonly code: AuthErrorCode
     readonly backendCode?: string
     readonly status?: number
+    readonly violations: ApiViolation[]
     constructor(
         code: AuthErrorCode,
         message: string,
-        options?: { backendCode?: string; status?: number },
+        options?: { backendCode?: string; status?: number; violations?: ApiViolation[] },
     ) {
         super(message)
         this.name = 'AuthError'
         this.code = code
         this.backendCode = options?.backendCode
         this.status = options?.status
+        this.violations = options?.violations ?? []
     }
 }
 

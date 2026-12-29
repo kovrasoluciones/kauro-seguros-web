@@ -1,12 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, MouseEvent } from 'react'
 import { BrandMark } from '../../components/BrandMark'
 import { authService } from '../../services/authService'
 import { AuthError } from '../../types/auth'
 import type { AuthService, AuthSession } from '../../types/auth'
+import { mapApiViolations } from '../../utils/violationMapper'
 import { hasLoginFormErrors, validateLoginForm } from './loginValidation'
 import type { LoginFormErrors } from './loginValidation'
 import './LoginPage.css'
+
+const LOGIN_VIOLATION_FIELDS: Readonly<Record<string, keyof LoginFormErrors>> = {
+    emailDUsuario: 'email',
+    passwordDUsuario: 'password',
+}
 
 export interface LoginPageProps {
     onLoginSuccess: (session: AuthSession) => void
@@ -28,6 +34,14 @@ export function LoginPage({
     const [authError, setAuthError] = useState<string | null>(null)
     const emailInputRef = useRef<HTMLInputElement>(null)
     const passwordInputRef = useRef<HTMLInputElement>(null)
+    const pendingFocusRef = useRef<HTMLInputElement | null>(null)
+
+    useEffect(() => {
+        if (!isSubmitting && pendingFocusRef.current) {
+            pendingFocusRef.current.focus()
+            pendingFocusRef.current = null
+        }
+    }, [isSubmitting])
     const handleEmailChange = (value: string) => {
         setEmail(value)
         if (fieldErrors.email) {
@@ -79,7 +93,27 @@ export function LoginPage({
             onLoginSuccess(session)
         } catch (error) {
             if (error instanceof AuthError) {
-                setAuthError(error.message)
+                if (error.violations.length > 0) {
+                    const { fieldErrors: mappedErrors, unmappedMessages } = mapApiViolations(
+                        error.violations,
+                        LOGIN_VIOLATION_FIELDS,
+                    )
+                    if (hasLoginFormErrors(mappedErrors)) {
+                        setFieldErrors(mappedErrors)
+                        if (mappedErrors.email) {
+                            pendingFocusRef.current = emailInputRef.current
+                        } else if (mappedErrors.password) {
+                            pendingFocusRef.current = passwordInputRef.current
+                        }
+                        setAuthError(unmappedMessages.length > 0 ? unmappedMessages.join(' ') : null)
+                    } else {
+                        setAuthError(
+                            unmappedMessages.length > 0 ? unmappedMessages.join(' ') : error.message,
+                        )
+                    }
+                } else {
+                    setAuthError(error.message)
+                }
             } else {
                 setAuthError('No se pudo iniciar sesión en este momento. Inténtalo de nuevo.')
             }

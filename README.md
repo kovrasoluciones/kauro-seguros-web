@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-28 — `13-feathttp-ampliar-httpclient-con-verbos-rest-manejo-global-de-401httponly-y-mapeo-de-violations-por-campo` (verbos REST, manejo global de 401 y mapeo de violations — #13)
+
+- **Cliente HTTP ampliado (`src/services/httpClient.ts`):** añadidos los verbos `get`, `put`, `patch` y `delete` junto a `post` compartiendo un helper interno `request` con timeout (`AbortController`), validación de `VITE_API_BASE_URL`, envío condicional de `Content-Type: application/json`, soporte de respuestas `204 No Content` y `credentials`.
+- **Manejo centralizado de `401` (`src/services/httpClient.ts`, `src/App.tsx`):** añadido `setUnauthorizedHandler` (y `onUnauthorized` / `skipUnauthorizedHandler`), registrado en `App.tsx` para limpiar la sesión (`clearSession()`) y redirigir a `/login` solo en peticiones autenticadas (con `token` o `credentials: 'include'`), preservando el manejo normal de `401` en `/api/seguridad/login` y preparando la integración de `#17` con cookies `HttpOnly`.
+- **Mapeo de `violations` por campo (`src/utils/violationMapper.ts`, `src/types/`, `src/services/`, `LoginPage.tsx`, `CreateRoleForm.tsx`, `CreateUserForm.tsx`):** propagado `violations: ApiViolation[]` en `AuthError`, `RoleError` y `UserError`; creado `mapApiViolations` para resolver rutas cualificadas de Hibernate Validator hacia campos concretos (`aria-invalid`, `aria-describedby` y foco diferido tras re-habilitar el formulario), dejando las violaciones no mapeadas en la alerta global (`role="alert"`).
+- **Pruebas y verificación:** añadido `src/utils/violationMapper.test.ts` y ampliados `httpClient.test.ts`, `authService.test.ts`, `rolesService.test.ts`, `usersService.test.ts`, `LoginPage.test.tsx`, `SecurityPage.test.tsx` y `App.test.tsx`; `npm test` (`15 passed (15)`, `159 passed (159)`), `npm run lint` (`oxlint`, 131 reglas type-aware, 0 warnings / 0 errors en 41 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 383ms`).
+
 ### 2026-12-28 — `11-choreauth-preparar-cliente-http-seguro-retirada-de-mock-demo-y-fallback-spa-para-producción` (cliente HTTP seguro, retirada de mock demo y fallback SPA — #11)
 
 - **Cliente HTTP preparado para producción (`src/services/httpClient.ts`):** añadida opción `credentials?: RequestCredentials` (a nivel de cliente y por petición) para la futura integración con cookies `HttpOnly` (`#17`), y reforzada `resolveApiBaseUrl` para rechazar URLs malformadas (`http://` sin host, espacios en blanco o segmentos literales `undefined`/`null`).
@@ -138,7 +145,8 @@ El enrutamiento se gestiona con History API mediante `useAppRoute` (`src/hooks/u
 | `/dashboard` | `DashboardPage` | Protegida (redirige a `/login` si no hay sesión) |
 | `/seguridad` | `SecurityPage` | Protegida (requiere sesión y rol `ROLBYADMIN` o `ROLGESSEGU` en el claim `groups` del JWT; redirige a `/login` o `/dashboard`) |
 
-- **Cliente HTTP (`src/services/httpClient.ts`):** wrapper sobre `fetch` nativo con timeout (`10s`), validación de `VITE_API_BASE_URL` y parseo uniforme de errores (`ResponseError`: `codigoDError`/`mensajeDError`, y `Constraint Violation`: `violations` de Hibernate Validator).
+- **Cliente HTTP (`src/services/httpClient.ts`):** wrapper sobre `fetch` nativo con métodos `get`, `post`, `put`, `patch` y `delete`, timeout (`10s`), validación de `VITE_API_BASE_URL`, soporte de `credentials` y `204 No Content`, parseo uniforme de errores (`ResponseError`: `codigoDError`/`mensajeDError`, y `Constraint Violation`: `violations` de Hibernate Validator) y manejo centralizado de `401` mediante `setUnauthorizedHandler` (registrado en `src/App.tsx` para limpiar la sesión y redirigir a `/login` en peticiones autenticadas).
+- **Mapeo de errores de validación (`src/utils/violationMapper.ts`):** `mapApiViolations` traduce las `violations` propagadas en `AuthError`, `RoleError` y `UserError` a los campos correspondientes de los formularios (`LoginPage`, `CreateRoleForm` y `CreateUserForm`) con `aria-invalid`, `aria-describedby` y foco automático tras finalizar el envío, manteniendo la alerta global (`role="alert"`) para mensajes no asociados a un campo.
 - **Integración con `kauro-seguros`:** `authService.login` (`src/services/authService.ts`) envía `POST /api/seguridad/login` con `LoginRequestDto` (`emailDUsuario`, `passwordDUsuario`) y transforma `LoginResponseDto` (`token`, `nombreDUsuario`, `apellido1DUsuario`, `apellido2DUsuario`) en `AuthSession`. `rolesService.createRole` (`src/services/rolesService.ts`) envía `POST /api/seguridad/persistrol` con `Authorization: Bearer <token>` y mapea errores `400`, `401`, `403`, `409` (`SEGUR00005`), `500`, red y timeout a `RoleError`. `usersService.createUser` (`src/services/usersService.ts`) envía `POST /api/seguridad/persistusuario` con `Authorization: Bearer <token>` (sin exponer ni almacenar la contraseña fuera del formulario) y mapea errores `400`, `401`, `403`, `409` (`SEGUR00006`), `500`, red y timeout a `UserError`.
 - **Utilidad JWT (`src/utils/jwt.ts`):** lee el claim `groups` del JWT en cliente únicamente para UX y navegación; la autorización real se aplica en el backend.
 - **Gestión de sesión (`src/services/sessionStorage.ts`):** `saveSession`, `loadSession`, `getAuthToken` y `clearSession` usan la clave `kauro.auth.session` en `localStorage` cuando `"Recordarme"` está activo o en `sessionStorage` para sesiones temporales. La persistencia del JWT en cliente es transitoria hasta migrar a refresh token en cookie `HttpOnly` (`kovrasoluciones/kauro-seguros#7` / `#17`).
@@ -218,7 +226,9 @@ kauro-seguros-web/
 │   │   └── users.ts
 │   ├── utils/
 │   │   ├── jwt.test.ts
-│   │   └── jwt.ts
+│   │   ├── jwt.ts
+│   │   ├── violationMapper.test.ts
+│   │   └── violationMapper.ts
 │   ├── App.test.tsx
 │   ├── App.tsx
 │   ├── index.css

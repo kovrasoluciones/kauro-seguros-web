@@ -14,19 +14,35 @@ export interface ApiConstraintViolationError {
     violations?: ApiViolation[]
 }
 
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
 export interface HttpRequestOptions {
     token?: string | null
     headers?: Record<string, string>
     timeoutMs?: number
     credentials?: RequestCredentials
+    skipUnauthorizedHandler?: boolean
 }
 
 export interface HttpClient {
+    get<TResponse>(path: string, options?: HttpRequestOptions): Promise<TResponse>
     post<TResponse>(
         path: string,
         body?: unknown,
         options?: HttpRequestOptions,
     ): Promise<TResponse>
+    put<TResponse>(
+        path: string,
+        body?: unknown,
+        options?: HttpRequestOptions,
+    ): Promise<TResponse>
+    patch<TResponse>(
+        path: string,
+        body?: unknown,
+        options?: HttpRequestOptions,
+    ): Promise<TResponse>
+    delete<TResponse>(path: string, options?: HttpRequestOptions): Promise<TResponse>
+    setUnauthorizedHandler(handler: (() => void) | null): () => void
 }
 
 export interface HttpClientConfig {
@@ -35,6 +51,7 @@ export interface HttpClientConfig {
     fetchImpl?: typeof fetch
     isDev?: boolean
     credentials?: RequestCredentials
+    onUnauthorized?: () => void
 }
 
 const DEFAULT_DEV_API_BASE_URL = 'http://localhost:8080'
@@ -215,76 +232,130 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
     const defaultTimeoutMs = config?.timeoutMs ?? DEFAULT_TIMEOUT_MS
     const isDev = config?.isDev ?? import.meta.env.DEV
     const rawBaseUrl = config?.baseUrl ?? import.meta.env.VITE_API_BASE_URL
+    let unauthorizedHandler: (() => void) | null = config?.onUnauthorized ?? null
+
+    async function request<TResponse>(
+        method: HttpMethod,
+        path: string,
+        body?: unknown,
+        options?: HttpRequestOptions,
+    ): Promise<TResponse> {
+        const baseUrl = resolveApiBaseUrl(rawBaseUrl, isDev)
+        const url = buildUrl(baseUrl, path)
+        const timeoutMs = options?.timeoutMs ?? defaultTimeoutMs
+        const controller = new AbortController()
+        const timeoutId = globalThis.setTimeout(() => {
+            controller.abort()
+        }, timeoutMs)
+
+        const shouldSendJsonContentType =
+            body !== undefined || method === 'POST' || method === 'PUT' || method === 'PATCH'
+        const headers: Record<string, string> = {
+            Accept: 'application/json',
+            ...(shouldSendJsonContentType ? { 'Content-Type': 'application/json' } : {}),
+            ...options?.headers,
+        }
+
+        if (options?.token) {
+            headers.Authorization = `Bearer ${options.token}`
+        }
+
+        const credentials = options?.credentials ?? config?.credentials
+        const isAuthenticatedRequest = Boolean(options?.token) || credentials === 'include'
+
+        try {
+            const response = await fetchFn(url, {
+                method,
+                headers,
+                signal: controller.signal,
+                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+                ...(credentials ? { credentials } : {}),
+            })
+
+            if (!response.ok) {
+                const rawText = await response.text()
+                const parsedBody = parseJsonSafely(rawText)
+                const parsedError = parseApiError(response.status, parsedBody)
+
+                if (
+                    response.status === 401 &&
+                    isAuthenticatedRequest &&
+                    !options?.skipUnauthorizedHandler
+                ) {
+                    unauthorizedHandler?.()
+                }
+
+                throw new HttpError(
+                    response.status,
+                    parsedError.code,
+                    parsedError.message,
+                    parsedError.violations,
+                )
+            }
+
+            if (response.status === 204) {
+                return undefined as TResponse
+            }
+
+            const rawText = await response.text()
+            return parseJsonSafely(rawText) as TResponse
+        } catch (error) {
+            if (error instanceof HttpError) {
+                throw error
+            }
+
+            if (error instanceof Error && error.name === 'AbortError') {
+                throw new HttpError(
+                    0,
+                    'TIMEOUT',
+                    'La solicitud ha tardado demasiado tiempo. Inténtalo de nuevo.',
+                )
+            }
+
+            throw new HttpError(
+                0,
+                'NETWORK_ERROR',
+                'No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.',
+            )
+        } finally {
+            globalThis.clearTimeout(timeoutId)
+        }
+    }
 
     return {
-        async post<TResponse>(
+        get<TResponse>(path: string, options?: HttpRequestOptions): Promise<TResponse> {
+            return request<TResponse>('GET', path, undefined, options)
+        },
+        post<TResponse>(
             path: string,
             body?: unknown,
             options?: HttpRequestOptions,
         ): Promise<TResponse> {
-            const baseUrl = resolveApiBaseUrl(rawBaseUrl, isDev)
-            const url = buildUrl(baseUrl, path)
-            const timeoutMs = options?.timeoutMs ?? defaultTimeoutMs
-            const controller = new AbortController()
-            const timeoutId = globalThis.setTimeout(() => {
-                controller.abort()
-            }, timeoutMs)
-
-            const headers: Record<string, string> = {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                ...options?.headers,
-            }
-
-            if (options?.token) {
-                headers.Authorization = `Bearer ${options.token}`
-            }
-
-            const credentials = options?.credentials ?? config?.credentials
-
-            try {
-                const response = await fetchFn(url, {
-                    method: 'POST',
-                    headers,
-                    body: body === undefined ? undefined : JSON.stringify(body),
-                    signal: controller.signal,
-                    ...(credentials ? { credentials } : {}),
-                })
-
-                const rawText = await response.text()
-                const parsedBody = parseJsonSafely(rawText)
-
-                if (!response.ok) {
-                    const parsedError = parseApiError(response.status, parsedBody)
-                    throw new HttpError(
-                        response.status,
-                        parsedError.code,
-                        parsedError.message,
-                        parsedError.violations,
-                    )
+            return request<TResponse>('POST', path, body, options)
+        },
+        put<TResponse>(
+            path: string,
+            body?: unknown,
+            options?: HttpRequestOptions,
+        ): Promise<TResponse> {
+            return request<TResponse>('PUT', path, body, options)
+        },
+        patch<TResponse>(
+            path: string,
+            body?: unknown,
+            options?: HttpRequestOptions,
+        ): Promise<TResponse> {
+            return request<TResponse>('PATCH', path, body, options)
+        },
+        delete<TResponse>(path: string, options?: HttpRequestOptions): Promise<TResponse> {
+            return request<TResponse>('DELETE', path, undefined, options)
+        },
+        setUnauthorizedHandler(handler: (() => void) | null): () => void {
+            unauthorizedHandler = handler
+            return () => {
+                if (unauthorizedHandler === handler) {
+                    unauthorizedHandler = null
                 }
-
-                return parsedBody as TResponse
-            } catch (error) {
-                if (error instanceof HttpError) {
-                    throw error
-                }
-
-                if (error instanceof Error && error.name === 'AbortError') {
-                    throw new HttpError(
-                        0,
-                        'TIMEOUT',
-                        'La solicitud ha tardado demasiado tiempo. Inténtalo de nuevo.',
-                    )
-                }
-
-                throw new HttpError(
-                    0,
-                    'NETWORK_ERROR',
-                    'No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo.',
-                )
-            } finally {
-                globalThis.clearTimeout(timeoutId)
             }
         },
     }

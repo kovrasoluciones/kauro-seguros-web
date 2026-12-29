@@ -202,4 +202,219 @@ describe('httpClient', () => {
       )
     })
   })
+
+  describe('verbos REST adicionales', () => {
+    it('envía GET sin Content-Type ni body, con Accept y Authorization', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify([{ codigoDRol: 'ROLBYADMIN' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+      })
+
+      const result = await client.get<Array<{ codigoDRol: string }>>('/api/seguridad/roles', {
+        token: 'jwt-get',
+      })
+
+      expect(result).toEqual([{ codigoDRol: 'ROLBYADMIN' }])
+      const [, init] = fetchMock.mock.calls[0]
+      expect(init?.method).toBe('GET')
+      expect(init?.body).toBeUndefined()
+      expect(init?.headers).toEqual({
+        Accept: 'application/json',
+        Authorization: 'Bearer jwt-get',
+      })
+    })
+
+    it('envía PUT y PATCH con cuerpo JSON y devuelve respuesta parseada', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ updated: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+      })
+
+      await client.put('/api/seguridad/roles/1', { descripcionDRol: 'Actualizado' }, { token: 'jwt-1' })
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        1,
+        'http://localhost:8080/api/seguridad/roles/1',
+        expect.objectContaining({
+          method: 'PUT',
+          headers: expect.objectContaining({
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer jwt-1',
+          }),
+          body: JSON.stringify({ descripcionDRol: 'Actualizado' }),
+        }),
+      )
+
+      await client.patch('/api/seguridad/roles/1', { activo: true }, { token: 'jwt-1' })
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        'http://localhost:8080/api/seguridad/roles/1',
+        expect.objectContaining({
+          method: 'PATCH',
+          headers: expect.objectContaining({
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer jwt-1',
+          }),
+          body: JSON.stringify({ activo: true }),
+        }),
+      )
+    })
+
+    it('envía DELETE y devuelve undefined en respuestas 204 No Content', async () => {
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(null, { status: 204 }),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+      })
+
+      const result = await client.delete<void>('/api/seguridad/roles/1', {
+        token: 'jwt-del',
+        credentials: 'include',
+      })
+
+      expect(result).toBeUndefined()
+      const [, init] = fetchMock.mock.calls[0]
+      expect(init?.method).toBe('DELETE')
+      expect(init?.body).toBeUndefined()
+      expect(init?.credentials).toBe('include')
+      expect(init?.headers).toEqual({
+        Accept: 'application/json',
+        Authorization: 'Bearer jwt-del',
+      })
+    })
+  })
+
+  describe('manejo centralizado de 401', () => {
+    it('invoca onUnauthorized en peticiones con token que reciben 401 y relanza HttpError', async () => {
+      const onUnauthorized = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({ codigoDError: 'SEGUR00004', mensajeDError: 'Token expirado.' }),
+          { status: 401 },
+        ),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onUnauthorized,
+      })
+
+      await expect(
+        client.post('/api/seguridad/persistrol', {}, { token: 'jwt-expirado' }),
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 401,
+        code: 'SEGUR00004',
+      })
+      expect(onUnauthorized).toHaveBeenCalledTimes(1)
+    })
+
+    it('invoca setUnauthorizedHandler en peticiones con credentials include que reciben 401', async () => {
+      const onUnauthorized = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(null, { status: 401 }),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'https://api.kauro.es',
+        credentials: 'include',
+        fetchImpl: fetchMock,
+      })
+      client.setUnauthorizedHandler(onUnauthorized)
+
+      await expect(client.post('/api/seguridad/refresh')).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 401,
+      })
+      expect(onUnauthorized).toHaveBeenCalledTimes(1)
+    })
+
+    it('no invoca el handler en 401 de login sin token ni credentials include', async () => {
+      const onUnauthorized = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({ codigoDError: 'SEGUR00000', mensajeDError: 'Credenciales inválidas.' }),
+          { status: 401 },
+        ),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onUnauthorized,
+      })
+
+      await expect(client.post('/api/seguridad/login', {})).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 401,
+      })
+      expect(onUnauthorized).not.toHaveBeenCalled()
+    })
+
+    it('omite el handler cuando skipUnauthorizedHandler es true', async () => {
+      const onUnauthorized = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(null, { status: 401 }),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+        onUnauthorized,
+      })
+
+      await expect(
+        client.get('/api/seguridad/me', { token: 'jwt-1', skipUnauthorizedHandler: true }),
+      ).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 401,
+      })
+      expect(onUnauthorized).not.toHaveBeenCalled()
+    })
+
+    it('la función de limpieza no elimina un handler reemplazado posteriormente', async () => {
+      const firstHandler = vi.fn()
+      const secondHandler = vi.fn()
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(null, { status: 401 }),
+      )
+
+      const client = createHttpClient({
+        baseUrl: 'http://localhost:8080',
+        fetchImpl: fetchMock,
+      })
+
+      const cleanupFirst = client.setUnauthorizedHandler(firstHandler)
+      client.setUnauthorizedHandler(secondHandler)
+      cleanupFirst()
+
+      await expect(
+        client.get('/api/seguridad/me', { token: 'jwt-1' }),
+      ).rejects.toMatchObject({ status: 401 })
+
+      expect(firstHandler).not.toHaveBeenCalled()
+      expect(secondHandler).toHaveBeenCalledTimes(1)
+    })
+  })
 })
