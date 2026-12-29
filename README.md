@@ -4,6 +4,12 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `28-refactorui-extraer-componente-compartido-passwordinput-y-helper-común-de-mapeo-de-errores-http` (componente PasswordInput y helper común de errores HTTP — #28)
+
+- **Componente compartido `PasswordInput` (`src/components/PasswordInput.tsx`, `src/components/PasswordInput.css`):** extraído el campo de contraseña con alternancia accesible de visibilidad (`aria-pressed`, `aria-label`, `aria-invalid`, `aria-describedby`, `ref` forwarding y soporte controlado/no controlado), moviendo `.password-wrapper*` y `.password-toggle*` desde `src/styles/forms.css` y reutilizándolo en `LoginPage.tsx` y `CreateUserForm.tsx`.
+- **Helper común de errores HTTP (`src/services/serviceErrorMapper.ts`):** centralizado el mapeo de `HttpError` (`400` con `violations`, `401`, `403`, `409`, `TIMEOUT`, `CONFIG_ERROR`, `NETWORK_ERROR` y `SERVER_ERROR`) en `mapDomainHttpError`, reutilizado por `rolesService.ts` y `usersService.ts` preservando exactamente sus códigos y mensajes.
+- **Pruebas y verificación:** añadidos `src/components/PasswordInput.test.tsx` (3 tests) y `src/services/serviceErrorMapper.test.ts` (7 tests); `npm test` (`17 passed (17)`, `185 passed (185)` en `26.98s`), `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 45 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 379ms`, bundle CSS `15.10 kB` y JS `258.54 kB`).
+
 ### 2026-12-29 — `26-refactorseguridad-desacoplar-estilos-compartidos-de-appheader-y-formularios-y-reforzar-pruebas-de-navegación` (desacoplamiento CSS y pruebas de navegación — #26)
 
 - **Estilos compartidos desacoplados (`src/components/AppHeader.css`, `src/styles/forms.css`):** extraídos los estilos del shell/encabezado privado desde `DashboardPage.css` a `AppHeader.css` (importado por `AppHeader.tsx`) y las primitivas de formulario (`.form-field`, `.input-error`, `.password-wrapper`, `.password-toggle`, `.field-error`, `.spinner`) desde `LoginPage.css` a `src/styles/forms.css` (importado explícitamente por `LoginPage`, `ForgotPasswordPage`, `SecurityPage`, `CreateRoleForm` y `CreateUserForm`).
@@ -214,7 +220,10 @@ kauro-seguros-web/
 │   ├── components/
 │   │   ├── AppHeader.css
 │   │   ├── AppHeader.tsx
-│   │   └── BrandMark.tsx
+│   │   ├── BrandMark.tsx
+│   │   ├── PasswordInput.css
+│   │   ├── PasswordInput.test.tsx
+│   │   └── PasswordInput.tsx
 │   ├── features/
 │   │   ├── auth/
 │   │   │   ├── ForgotPasswordPage.test.tsx
@@ -247,6 +256,8 @@ kauro-seguros-web/
 │   │   ├── httpClient.ts
 │   │   ├── rolesService.test.ts
 │   │   ├── rolesService.ts
+│   │   ├── serviceErrorMapper.test.ts
+│   │   ├── serviceErrorMapper.ts
 │   │   ├── sessionStorage.test.ts
 │   │   ├── sessionStorage.ts
 │   │   ├── usersService.test.ts

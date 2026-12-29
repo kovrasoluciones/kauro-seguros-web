@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { PasswordInput } from '../../components/PasswordInput'
 import { usersService } from '../../services/usersService'
 import { UserError } from '../../types/users'
 import type { CreateUserResponseDto, UsersService } from '../../types/users'
@@ -269,71 +270,24 @@ export function CreateUserForm({ token, service = usersService }: CreateUserForm
                 </div>
                 <div className="form-field">
                     <label htmlFor="user-password">Contraseña</label>
-                    <div className="password-wrapper">
-                        <input
-                            ref={passwordInputRef}
-                            id="user-password"
-                            name="passwordDUsuario"
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
-                            placeholder="Mínimo 8 caracteres"
-                            value={password}
-                            onChange={(event) =>
-                                handleFieldChange('password', setPassword, event.target.value)
-                            }
-                            disabled={isSubmitting}
-                            aria-invalid={Boolean(fieldErrors.password)}
-                            aria-describedby={
-                                fieldErrors.password
-                                    ? 'user-password-hint user-password-error'
-                                    : 'user-password-hint'
-                            }
-                            className={fieldErrors.password ? 'input-error' : undefined}
-                        />
-                        <button
-                            type="button"
-                            className="password-toggle"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            disabled={isSubmitting}
-                            aria-pressed={showPassword}
-                            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                        >
-                            {showPassword ? (
-                                <svg
-                                    viewBox="0 0 24 24"
-                                    width="18"
-                                    height="18"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94" />
-                                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.77 21.77 0 0 1-2.16 3.19" />
-                                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
-                                    <line x1="1" y1="1" x2="23" y2="23" />
-                                </svg>
-                            ) : (
-                                <svg
-                                    viewBox="0 0 24 24"
-                                    width="18"
-                                    height="18"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                    <circle cx="12" cy="12" r="3" />
-                                </svg>
-                            )}
-                            <span>{showPassword ? 'Ocultar' : 'Mostrar'}</span>
-                        </button>
-                    </div>
+                    <PasswordInput
+                        ref={passwordInputRef}
+                        id="user-password"
+                        name="passwordDUsuario"
+                        autoComplete="new-password"
+                        placeholder="Mínimo 8 caracteres"
+                        value={password}
+                        onChange={(value) => handleFieldChange('password', setPassword, value)}
+                        disabled={isSubmitting}
+                        invalid={Boolean(fieldErrors.password)}
+                        describedBy={
+                            fieldErrors.password
+                                ? 'user-password-hint user-password-error'
+                                : 'user-password-hint'
+                        }
+                        visible={showPassword}
+                        onVisibleChange={setShowPassword}
+                    />
                     <p id="user-password-hint" className="security-field-hint">
                         Entre 8 y 72 caracteres. No se mostrará tras crear el usuario.
                     </p>

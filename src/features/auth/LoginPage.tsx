@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, MouseEvent } from 'react'
 import { BrandMark } from '../../components/BrandMark'
+import { PasswordInput } from '../../components/PasswordInput'
 import { authService } from '../../services/authService'
 import { AuthError } from '../../types/auth'
 import type { AuthService, AuthSession } from '../../types/auth'
@@ -29,7 +30,6 @@ export function LoginPage({
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [rememberMe, setRememberMe] = useState(false)
-    const [showPassword, setShowPassword] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [fieldErrors, setFieldErrors] = useState<LoginFormErrors>({})
     const [authError, setAuthError] = useState<string | null>(null)
@@ -170,25 +170,18 @@ export function LoginPage({
                         </div>
                         <div className="form-field">
                             <label htmlFor="login-password">Contraseña</label>
-                            <div className="password-wrapper">
-                                <input ref={passwordInputRef} id="login-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Introduce tu contraseña" value={password} onChange={(event) => handlePasswordChange(event.target.value)} disabled={isSubmitting} aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'login-password-error' : undefined} className={fieldErrors.password ? 'input-error' : undefined} />
-                                <button type="button" className="password-toggle" onClick={() => setShowPassword((prev) => !prev)} disabled={isSubmitting} aria-pressed={showPassword} aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}>
-                                    {showPassword ? (
-                                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94" />
-                                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.77 21.77 0 0 1-2.16 3.19" />
-                                            <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
-                                            <line x1="1" y1="1" x2="23" y2="23" />
-                                        </svg>
-                                    ) : (
-                                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                            <circle cx="12" cy="12" r="3" />
-                                        </svg>
-                                    )}
-                                    <span>{showPassword ? 'Ocultar' : 'Mostrar'}</span>
-                                </button>
-                            </div>
+                            <PasswordInput
+                                ref={passwordInputRef}
+                                id="login-password"
+                                name="password"
+                                autoComplete="current-password"
+                                placeholder="Introduce tu contraseña"
+                                value={password}
+                                onChange={handlePasswordChange}
+                                disabled={isSubmitting}
+                                invalid={Boolean(fieldErrors.password)}
+                                describedBy={fieldErrors.password ? 'login-password-error' : undefined}
+                            />
                             {fieldErrors.password && (
                                 <p id="login-password-error" className="field-error" role="alert">
                                     {fieldErrors.password}
