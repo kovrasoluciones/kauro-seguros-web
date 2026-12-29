@@ -7,12 +7,14 @@ import type { HttpClient, HttpRequestOptions } from './httpClient'
 type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
 type GetFn = (path: string, options?: HttpRequestOptions) => Promise<unknown>
 type HandlerFn = (handler: (() => void) | null) => () => void
+type RefreshHandlerFn = (handler: (() => Promise<string | null>) | null) => () => void
 
 function createMockClient(impl: PostFn) {
     const postMock = vi.fn<PostFn>(impl)
     const unusedGetMock = vi.fn<GetFn>(() => Promise.reject(new Error('Not implemented')))
     const unusedBodyMock = vi.fn<PostFn>(() => Promise.reject(new Error('Not implemented')))
     const setUnauthorizedHandlerMock = vi.fn<HandlerFn>(() => () => {})
+    const setRefreshHandlerMock = vi.fn<RefreshHandlerFn>(() => () => {})
     const client: HttpClient = {
         get: unusedGetMock as HttpClient['get'],
         post: postMock as HttpClient['post'],
@@ -20,6 +22,7 @@ function createMockClient(impl: PostFn) {
         patch: unusedBodyMock as HttpClient['patch'],
         delete: unusedGetMock as HttpClient['delete'],
         setUnauthorizedHandler: setUnauthorizedHandlerMock,
+        setRefreshHandler: setRefreshHandlerMock,
     }
     return { client, postMock }
 }
@@ -40,10 +43,18 @@ describe('authService', () => {
             password: 'PasswordSegura1!',
             rememberMe: true,
         })
-        expect(postMock).toHaveBeenCalledWith('/api/seguridad/login', {
-            emailDUsuario: 'LAURA@Kovra.es',
-            passwordDUsuario: 'PasswordSegura1!',
-        })
+        expect(postMock).toHaveBeenCalledWith(
+            '/api/seguridad/login',
+            {
+                emailDUsuario: 'LAURA@Kovra.es',
+                passwordDUsuario: 'PasswordSegura1!',
+            },
+            {
+                credentials: 'include',
+                skipAuthRefresh: true,
+                skipUnauthorizedHandler: true,
+            },
+        )
         expect(session.token).toBe('jwt.header.payload')
         expect(session.rememberMe).toBe(true)
         expect(session.user).toEqual({
@@ -200,11 +211,67 @@ describe('authService', () => {
         })
     })
 
-    it('resuelve logout sin errores', async () => {
-        const { client } = createMockClient(() => Promise.resolve(undefined))
+    it('invoca POST /api/seguridad/logout con credentials include y tolera fallos de red', async () => {
+        const { client, postMock } = createMockClient(() => Promise.resolve(undefined))
         const service = createAuthService(client)
 
         await expect(service.logout()).resolves.toBeUndefined()
+        expect(postMock).toHaveBeenCalledWith('/api/seguridad/logout', undefined, {
+            credentials: 'include',
+            skipAuthRefresh: true,
+            skipUnauthorizedHandler: true,
+        })
+
+        const failingClient = createMockClient(() =>
+            Promise.reject(new HttpError(0, 'NETWORK_ERROR', 'Sin conexión')),
+        )
+        const failingService = createAuthService(failingClient.client)
+        await expect(failingService.logout()).resolves.toBeUndefined()
+    })
+
+    it('renueva el access token y deduplica llamadas concurrentes a refreshToken()', async () => {
+        let resolvePost!: (value: unknown) => void
+        const pendingPromise = new Promise<unknown>((resolve) => {
+            resolvePost = resolve
+        })
+        const { client, postMock } = createMockClient(() => pendingPromise)
+        const service = createAuthService(client)
+
+        const firstCall = service.refreshToken()
+        const secondCall = service.refreshToken()
+        resolvePost({ token: 'jwt.renovado.ok' })
+
+        const [token1, token2] = await Promise.all([firstCall, secondCall])
+        expect(token1).toBe('jwt.renovado.ok')
+        expect(token2).toBe('jwt.renovado.ok')
+        expect(postMock).toHaveBeenCalledTimes(1)
+        expect(postMock).toHaveBeenCalledWith('/api/seguridad/refresh', undefined, {
+            credentials: 'include',
+            skipAuthRefresh: true,
+            skipUnauthorizedHandler: true,
+        })
+    })
+
+    it('traduce 401 en refreshToken a AuthError SESSION_EXPIRED y respuesta inválida a SERVER_ERROR', async () => {
+        const unauthorizedClient = createMockClient(() =>
+            Promise.reject(new HttpError(401, 'SEGUR00004', 'Intento de acceso inválido.')),
+        )
+        const unauthorizedService = createAuthService(unauthorizedClient.client)
+
+        await expect(unauthorizedService.refreshToken()).rejects.toMatchObject({
+            name: 'AuthError',
+            code: 'SESSION_EXPIRED',
+            backendCode: 'SEGUR00004',
+            status: 401,
+            message: 'Intento de acceso inválido.',
+        })
+
+        const invalidClient = createMockClient(() => Promise.resolve({ token: '   ' }))
+        const invalidService = createAuthService(invalidClient.client)
+        await expect(invalidService.refreshToken()).rejects.toMatchObject({
+            name: 'AuthError',
+            code: 'SERVER_ERROR',
+        })
     })
 
     it('resuelve requestPasswordReset con un correo válido', async () => {

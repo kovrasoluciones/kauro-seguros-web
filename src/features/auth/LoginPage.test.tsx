@@ -23,12 +23,14 @@ function createMockService(
   loginMock: ReturnType<typeof vi.fn<(credentials: LoginCredentials) => Promise<AuthSession>>>
 } {
   const loginMock = vi.fn<(credentials: LoginCredentials) => Promise<AuthSession>>(loginImpl)
+  const refreshTokenMock = vi.fn<() => Promise<string>>(() => Promise.resolve('jwt.renovado'))
   const logoutMock = vi.fn<() => Promise<void>>(() => Promise.resolve())
   const requestPasswordResetMock = vi.fn<(email: string) => Promise<void>>(() => Promise.resolve())
 
   return {
     service: {
       login: loginMock,
+      refreshToken: refreshTokenMock,
       logout: logoutMock,
       requestPasswordReset: requestPasswordResetMock,
     },

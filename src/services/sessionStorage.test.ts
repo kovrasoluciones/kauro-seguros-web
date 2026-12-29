@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AuthSession } from '../types/auth'
-import { clearSession, getAuthToken, loadSession, saveSession } from './sessionStorage'
+import type { AuthSession, StoredSessionMetadata } from '../types/auth'
+import {
+  clearSession,
+  getAuthToken,
+  loadSession,
+  loadSessionMetadata,
+  saveSession,
+  setAuthToken,
+} from './sessionStorage'
 
 const SESSION_STORAGE_KEY = 'kauro.auth.session'
 
@@ -20,8 +27,17 @@ function createSampleSession(overrides: Partial<AuthSession> = {}): AuthSession 
   }
 }
 
+function toMetadata(session: AuthSession): StoredSessionMetadata {
+  return {
+    user: session.user,
+    rememberMe: session.rememberMe,
+    authenticatedAt: session.authenticatedAt,
+  }
+}
+
 describe('sessionStorage', () => {
   beforeEach(() => {
+    clearSession()
     window.localStorage.clear()
     window.sessionStorage.clear()
   })
@@ -30,87 +46,108 @@ describe('sessionStorage', () => {
     vi.restoreAllMocks()
   })
 
-  it('guarda en localStorage cuando rememberMe es true y limpia sessionStorage', () => {
+  it('mantiene el JWT solo en memoria y guarda únicamente metadatos en localStorage cuando rememberMe es true', () => {
     const previousSession = createSampleSession({ rememberMe: false, token: 'old.token' })
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(previousSession))
+    saveSession(previousSession)
 
-    const session = createSampleSession({ rememberMe: true })
+    const session = createSampleSession({ rememberMe: true, token: 'jwt.memoria.local' })
     saveSession(session)
 
-    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBe(JSON.stringify(session))
+    expect(loadSession()).toEqual(session)
+    expect(getAuthToken()).toBe('jwt.memoria.local')
+
+    const rawLocal = window.localStorage.getItem(SESSION_STORAGE_KEY)
+    expect(rawLocal).not.toBeNull()
+    expect(rawLocal).not.toContain('jwt.memoria.local')
+    expect(rawLocal).not.toContain('"token"')
+    expect(JSON.parse(rawLocal!)).toEqual(toMetadata(session))
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
-  it('guarda en sessionStorage cuando rememberMe es false y limpia localStorage', () => {
+  it('mantiene el JWT solo en memoria y guarda únicamente metadatos en sessionStorage cuando rememberMe es false', () => {
     const previousSession = createSampleSession({ rememberMe: true, token: 'old.token' })
-    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(previousSession))
+    saveSession(previousSession)
 
-    const session = createSampleSession({ rememberMe: false })
+    const session = createSampleSession({ rememberMe: false, token: 'jwt.memoria.temp' })
     saveSession(session)
 
-    expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBe(JSON.stringify(session))
+    expect(loadSession()).toEqual(session)
+    expect(getAuthToken()).toBe('jwt.memoria.temp')
+
+    const rawSession = window.sessionStorage.getItem(SESSION_STORAGE_KEY)
+    expect(rawSession).not.toBeNull()
+    expect(rawSession).not.toContain('jwt.memoria.temp')
+    expect(rawSession).not.toContain('"token"')
+    expect(JSON.parse(rawSession!)).toEqual(toMetadata(session))
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
-  it('lee la sesión desde localStorage cuando existe', () => {
+  it('loadSession no recupera tokens desde localStorage ni sessionStorage', () => {
     const session = createSampleSession({ rememberMe: true })
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
 
-    expect(loadSession()).toEqual(session)
+    expect(loadSession()).toBeNull()
+    expect(getAuthToken()).toBeNull()
   })
 
-  it('prioriza localStorage sobre sessionStorage si ambos contienen sesión válida', () => {
+  it('loadSessionMetadata lee metadatos desde localStorage y limpia cualquier campo token heredado', () => {
+    const session = createSampleSession({ rememberMe: true, token: 'legacy.jwt.token' })
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
+
+    expect(loadSessionMetadata()).toEqual(toMetadata(session))
+    const sanitizedRaw = window.localStorage.getItem(SESSION_STORAGE_KEY)
+    expect(sanitizedRaw).not.toContain('legacy.jwt.token')
+    expect(sanitizedRaw).not.toContain('"token"')
+  })
+
+  it('prioriza localStorage sobre sessionStorage si ambos contienen metadatos válidos', () => {
     const localSession = createSampleSession({ rememberMe: true, token: 'local.token' })
     const tempSession = createSampleSession({ rememberMe: false, token: 'session.token' })
-    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(localSession))
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(tempSession))
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(toMetadata(localSession)))
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(toMetadata(tempSession)))
 
-    expect(loadSession()).toEqual(localSession)
+    expect(loadSessionMetadata()).toEqual(toMetadata(localSession))
   })
 
   it('hace fallback a sessionStorage cuando localStorage está vacío', () => {
     const tempSession = createSampleSession({ rememberMe: false })
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(tempSession))
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(toMetadata(tempSession)))
 
-    expect(loadSession()).toEqual(tempSession)
+    expect(loadSessionMetadata()).toEqual(toMetadata(tempSession))
   })
 
   it('devuelve null y elimina la clave si localStorage contiene JSON corrupto', () => {
     window.localStorage.setItem(SESSION_STORAGE_KEY, '{json-invalido')
 
-    expect(loadSession()).toBeNull()
+    expect(loadSessionMetadata()).toBeNull()
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
-  it('limpia JSON corrupto en localStorage y hace fallback a la sesión válida de sessionStorage', () => {
+  it('limpia JSON corrupto en localStorage y hace fallback a los metadatos válidos de sessionStorage', () => {
     const tempSession = createSampleSession({ rememberMe: false, token: 'session.valid.token' })
     window.localStorage.setItem(SESSION_STORAGE_KEY, '{json-invalido')
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(tempSession))
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(toMetadata(tempSession)))
 
-    expect(loadSession()).toEqual(tempSession)
+    expect(loadSessionMetadata()).toEqual(toMetadata(tempSession))
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
   it('devuelve null y elimina la clave si sessionStorage contiene JSON corrupto', () => {
     window.sessionStorage.setItem(SESSION_STORAGE_KEY, '{json-invalido')
 
-    expect(loadSession()).toBeNull()
+    expect(loadSessionMetadata()).toBeNull()
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
   it.each([
     {
-      caso: 'token vacío',
-      payload: createSampleSession({ token: '   ' }),
-    },
-    {
       caso: 'sin objeto user',
-      payload: { token: 'jwt.ok', rememberMe: true, authenticatedAt: '2026-12-26T05:00:00.000Z' },
+      payload: { rememberMe: true, authenticatedAt: '2026-12-26T05:00:00.000Z' },
     },
     {
       caso: 'lastName2 numérico',
       payload: {
-        ...createSampleSession(),
+        ...toMetadata(createSampleSession()),
         user: {
           email: 'usuario@kauroseguros.es',
           name: 'Laura Gómez',
@@ -120,28 +157,38 @@ describe('sessionStorage', () => {
         },
       },
     },
-  ])('devuelve null y elimina la clave ante estructura inválida ($caso)', ({ payload }) => {
+    {
+      caso: 'rememberMe no booleano',
+      payload: {
+        ...toMetadata(createSampleSession()),
+        rememberMe: 'true',
+      },
+    },
+  ])('devuelve null y elimina la clave ante metadatos inválidos ($caso)', ({ payload }) => {
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(payload))
 
-    expect(loadSession()).toBeNull()
+    expect(loadSessionMetadata()).toBeNull()
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
-  it('devuelve null en loadSession y getAuthToken si getItem lanza excepción', () => {
+  it('devuelve null en loadSessionMetadata si getItem lanza excepción', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError')
     })
 
-    expect(loadSession()).toBeNull()
+    expect(loadSessionMetadata()).toBeNull()
     expect(getAuthToken()).toBeNull()
   })
 
-  it('no lanza excepción en saveSession si setItem lanza excepción', () => {
+  it('mantiene la sesión en memoria aunque setItem lance excepción', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError')
     })
 
-    expect(() => saveSession(createSampleSession())).not.toThrow()
+    const session = createSampleSession({ token: 'jwt.en.memoria' })
+    expect(() => saveSession(session)).not.toThrow()
+    expect(loadSession()).toEqual(session)
+    expect(getAuthToken()).toBe('jwt.en.memoria')
   })
 
   it('no lanza excepción en clearSession si removeItem lanza excepción', () => {
@@ -158,27 +205,33 @@ describe('sessionStorage', () => {
       throw new Error('SecurityError')
     })
 
-    expect(loadSession()).toBeNull()
+    expect(loadSessionMetadata()).toBeNull()
   })
 
-  it('getAuthToken devuelve el token activo o null si no hay sesión', () => {
-    expect(getAuthToken()).toBeNull()
-
-    const session = createSampleSession({ rememberMe: true, token: 'jwt.activo.123' })
+  it('setAuthToken actualiza el token en memoria y en la sesión activa sin escribirlo en Storage', () => {
+    const session = createSampleSession({ rememberMe: true, token: 'jwt.inicial' })
     saveSession(session)
 
-    expect(getAuthToken()).toBe('jwt.activo.123')
+    setAuthToken('jwt.renovado')
+
+    expect(getAuthToken()).toBe('jwt.renovado')
+    expect(loadSession()?.token).toBe('jwt.renovado')
+    expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).not.toContain('jwt.renovado')
+    expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+
+    setAuthToken('   ')
+    expect(getAuthToken()).toBeNull()
   })
 
-  it('clearSession elimina la sesión de localStorage y sessionStorage', () => {
-    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(createSampleSession()))
-    window.sessionStorage.setItem(
-      SESSION_STORAGE_KEY,
-      JSON.stringify(createSampleSession({ rememberMe: false })),
-    )
+  it('clearSession limpia la sesión en memoria y ambos almacenamientos', () => {
+    const session = createSampleSession({ rememberMe: true, token: 'jwt.activo' })
+    saveSession(session)
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(toMetadata(session)))
 
     clearSession()
 
+    expect(loadSession()).toBeNull()
+    expect(getAuthToken()).toBeNull()
     expect(window.localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })

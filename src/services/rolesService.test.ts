@@ -7,12 +7,14 @@ import { createRolesService } from './rolesService'
 type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
 type GetFn = (path: string, options?: HttpRequestOptions) => Promise<unknown>
 type HandlerFn = (handler: (() => void) | null) => () => void
+type RefreshHandlerFn = (handler: (() => Promise<string | null>) | null) => () => void
 
 function createMockClient(impl: PostFn) {
     const postMock = vi.fn<PostFn>(impl)
     const unusedGetMock = vi.fn<GetFn>(() => Promise.reject(new Error('Not implemented')))
     const unusedBodyMock = vi.fn<PostFn>(() => Promise.reject(new Error('Not implemented')))
     const setUnauthorizedHandlerMock = vi.fn<HandlerFn>(() => () => {})
+    const setRefreshHandlerMock = vi.fn<RefreshHandlerFn>(() => () => {})
     const client: HttpClient = {
         get: unusedGetMock as HttpClient['get'],
         post: postMock as HttpClient['post'],
@@ -20,6 +22,7 @@ function createMockClient(impl: PostFn) {
         patch: unusedBodyMock as HttpClient['patch'],
         delete: unusedGetMock as HttpClient['delete'],
         setUnauthorizedHandler: setUnauthorizedHandlerMock,
+        setRefreshHandler: setRefreshHandlerMock,
     }
     return { client, postMock }
 }
