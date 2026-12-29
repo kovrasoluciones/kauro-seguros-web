@@ -3,7 +3,6 @@ import type { AuthSession, StoredSessionMetadata } from '../types/auth'
 const SESSION_STORAGE_KEY = 'kauro.auth.session'
 
 let inMemorySession: AuthSession | null = null
-let inMemoryToken: string | null = null
 
 function isValidSessionMetadata(value: unknown): value is StoredSessionMetadata {
   if (typeof value !== 'object' || value === null) {
@@ -88,8 +87,7 @@ function readMetadataFromStorage(storage: Storage): StoredSessionMetadata | null
 }
 
 export function saveSession(session: AuthSession): void {
-  inMemorySession = session
-  inMemoryToken = session.token.trim() !== '' ? session.token : null
+  inMemorySession = session.token.trim() !== '' ? { ...session } : null
 
   const serializedMetadata = JSON.stringify(toStoredMetadata(session))
 
@@ -115,13 +113,16 @@ export function loadSessionMetadata(): StoredSessionMetadata | null {
 }
 
 export function getAuthToken(): string | null {
-  return inMemoryToken
+  return inMemorySession?.token ?? null
 }
 
 export function setAuthToken(token: string | null): void {
   const normalized = typeof token === 'string' && token.trim() !== '' ? token : null
-  inMemoryToken = normalized
-  if (inMemorySession !== null && normalized !== null) {
+  if (normalized === null) {
+    inMemorySession = null
+    return
+  }
+  if (inMemorySession !== null) {
     inMemorySession = {
       ...inMemorySession,
       token: normalized,
@@ -131,7 +132,6 @@ export function setAuthToken(token: string | null): void {
 
 export function clearSession(): void {
   inMemorySession = null
-  inMemoryToken = null
   safeRemoveItem(window.localStorage)
   safeRemoveItem(window.sessionStorage)
 }

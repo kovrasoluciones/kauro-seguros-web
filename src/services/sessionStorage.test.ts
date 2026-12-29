@@ -208,7 +208,7 @@ describe('sessionStorage', () => {
     expect(loadSessionMetadata()).toBeNull()
   })
 
-  it('setAuthToken actualiza el token en memoria y en la sesión activa sin escribirlo en Storage', () => {
+  it('setAuthToken mantiene sincronizados el token y la sesión en memoria sin escribirlos en Storage', () => {
     const session = createSampleSession({ rememberMe: true, token: 'jwt.inicial' })
     saveSession(session)
 
@@ -221,6 +221,16 @@ describe('sessionStorage', () => {
 
     setAuthToken('   ')
     expect(getAuthToken()).toBeNull()
+    expect(loadSession()).toBeNull()
+
+    saveSession(session)
+    setAuthToken(null)
+    expect(getAuthToken()).toBeNull()
+    expect(loadSession()).toBeNull()
+
+    setAuthToken('jwt.huerfano')
+    expect(getAuthToken()).toBeNull()
+    expect(loadSession()).toBeNull()
   })
 
   it('clearSession limpia la sesión en memoria y ambos almacenamientos', () => {

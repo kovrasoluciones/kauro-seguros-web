@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `35-refactorauth-evitar-condiciones-de-carrera-entre-refresh-y-logout-sincronizar-estado-en-memoria-y-estilizar-la-vista-de-restauración-de-sesión` (consistencia de sesión en memoria y vista de restauración — #35)
+
+- **Estado en memoria unificado (`src/services/sessionStorage.ts`):** eliminada la variable paralela `inMemoryToken`; `inMemorySession` es la única fuente de verdad (`getAuthToken()` deriva de ella y `setAuthToken(null)` limpia ambos sin dejar tokens desincronizados ni huérfanos).
+- **Guarda contra carrera `refresh` vs `logout` (`src/App.tsx`):** `setRefreshHandler` descarta el token renovado si la sesión cambió o se cerró durante la petición, y `setUnauthorizedHandler` solo muestra el aviso de sesión expirada cuando existía una sesión activa fuera de `logout`.
+- **Vista de restauración estilizada (`src/App.css`, `src/App.tsx`):** sustituido el contenedor `.auth-shell` por `.session-restore-shell` / `.session-restore-card` centrado con spinner accesible (`.session-restore-spinner`, `aria-hidden="true"`, `role="status"`, `aria-busy="true"`).
+- **Pruebas y verificación:** ampliados `sessionStorage.test.ts` (`setAuthToken(null)` y token huérfano) y `App.test.tsx` (carrera `refresh` vs `logout` y vista de carga); `npm test` (`18 passed (18)`, `193 passed (193)` en `26.29s`), `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 48 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 293ms`).
+
 ### 2026-12-29 — `32-refactorhttp-blindar-unauthorizedhandler-ajustar-fallback-401-genérico-y-añadir-aviso-de-sesión-expirada` (fallback 401 genérico, aviso de sesión expirada y helpers compartidos — #32)
 
 - **Fallback `401` genérico y blindaje (`src/services/httpClient.ts`):** `getFallbackMessageForStatus` y `parseApiError` distinguen peticiones autenticadas (`isAuthenticatedRequest`) para devolver `'Tu sesión ha expirado o no estás autorizado. Vuelve a iniciar sesión.'` en lugar del mensaje de credenciales del login ante un `401` sin cuerpo JSON (manteniendo el `try/catch` en `notifyUnauthorized` ya añadido en `#17`).
@@ -291,6 +298,7 @@ kauro-seguros-web/
 │   │   ├── jwt.ts
 │   │   ├── violationMapper.test.ts
 │   │   └── violationMapper.ts
+│   ├── App.css
 │   ├── App.test.tsx
 │   ├── App.tsx
 │   ├── index.css

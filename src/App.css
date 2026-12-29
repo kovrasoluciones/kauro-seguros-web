@@ -1,0 +1,51 @@
+.session-restore-shell {
+    min-height: 100svh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    background: var(--bg);
+}
+
+.session-restore-card {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 20px 28px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+
+.session-restore-spinner {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    border: 2.5px solid var(--border-strong);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: session-restore-spin 0.75s linear infinite;
+}
+
+.session-restore-text {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--text-h);
+}
+
+@keyframes session-restore-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 640px) {
+    .session-restore-card {
+        width: 100%;
+        max-width: 340px;
+        padding: 18px 20px;
+    }
+}
