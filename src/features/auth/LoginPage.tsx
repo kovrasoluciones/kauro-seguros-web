@@ -157,7 +157,7 @@ export function LoginPage({
                             {authError}
                         </div>
                     )}
-                    <form className="auth-form" noValidate onSubmit={handleSubmit}>
+                    <form className="auth-form" noValidate onSubmit={(event) => { void handleSubmit(event) }}>
                         <div className="form-field">
                             <label htmlFor="login-email">Correo electrónico</label>
                             <input ref={emailInputRef} id="login-email" name="email" type="email" autoComplete="email" placeholder="usuario@kauroseguros.es" value={email} onChange={(event) => handleEmailChange(event.target.value)} disabled={isSubmitting} aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'login-email-error' : undefined} className={fieldErrors.email ? 'input-error' : undefined} />

@@ -144,7 +144,7 @@ function App() {
                 <SecurityPage
                     session={session}
                     onBackToDashboard={() => navigate('/dashboard')}
-                    onLogout={handleLogout}
+                    onLogout={() => { void handleLogout() }}
                     isLoggingOut={isLoggingOut}
                 />
             )
@@ -153,7 +153,7 @@ function App() {
         return (
             <DashboardPage
                 session={session}
-                onLogout={handleLogout}
+                onLogout={() => { void handleLogout() }}
                 isLoggingOut={isLoggingOut}
                 canAccessSecurity={canAccessSecurity}
                 onNavigateSecurity={() => navigate('/seguridad')}

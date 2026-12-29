@@ -169,7 +169,7 @@ export function CreateUserForm({ token, service = usersService }: CreateUserForm
                     {submitError}
                 </div>
             )}
-            <form className="security-form" noValidate onSubmit={handleSubmit}>
+            <form className="security-form" noValidate onSubmit={(event) => { void handleSubmit(event) }}>
                 <div className="form-field">
                     <label htmlFor="user-email">Correo electrónico</label>
                     <input

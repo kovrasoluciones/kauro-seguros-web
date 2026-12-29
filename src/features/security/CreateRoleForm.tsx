@@ -140,7 +140,7 @@ export function CreateRoleForm({ token, service = rolesService }: CreateRoleForm
                     {submitError}
                 </div>
             )}
-            <form className="security-form" noValidate onSubmit={handleSubmit}>
+            <form className="security-form" noValidate onSubmit={(event) => { void handleSubmit(event) }}>
                 <div className="form-field">
                     <label htmlFor="role-code">Código de rol</label>
                     <input

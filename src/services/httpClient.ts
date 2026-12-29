@@ -322,7 +322,7 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
                         globalThis.clearTimeout(timeoutId)
                         const newToken = await runDeduplicatedRefresh()
                         if (newToken !== null) {
-                            return request<TResponse>(method, path, body, {
+                            return await request<TResponse>(method, path, body, {
                                 ...options,
                                 token: newToken,
                                 skipAuthRefresh: true,

@@ -4,6 +4,12 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `18-chorelint-habilitar-reglas-type-aware-estrictas-de-promesas-en-oxlint` (reglas type-aware estrictas de promesas en Oxlint — #18)
+
+- **Reglas estrictas de promesas (`.oxlintrc.json`):** declaradas explícitamente en `"error"` `typescript/await-thenable`, `typescript/no-floating-promises`, `typescript/no-misused-promises`, `typescript/prefer-promise-reject-errors` y `typescript/return-await` (Oxlint pasa de 131 a 134 reglas activas).
+- **Correcciones sin cambio funcional (`src/services/httpClient.ts`, `src/App.tsx`, `LoginPage.tsx`, `ForgotPasswordPage.tsx`, `CreateRoleForm.tsx`, `CreateUserForm.tsx`):** añadido `await` explícito al reintentar `request(...)` dentro del `try` en `httpClient.ts` y envueltos con `void` los handlers asíncronos pasados a `onSubmit` y `onLogout`.
+- **Verificación:** `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 41 ficheros), `npx tsc --noEmit` (sin errores), `npm test` (`15 passed (15)`, `173 passed (173)` en `26.42s`) y `npm run build` (`tsc -b && vite build`, `built in 307ms`).
+
 ### 2026-12-29 — `17-featauth-integrar-refresh-token-en-cookie-httponly-renovación-automática-y-logout-real-contra-kauro-seguros` (cookie HttpOnly, refresh automático y logout real — #17)
 
 - **JWT solo en memoria (`src/types/auth.ts`, `src/services/sessionStorage.ts`):** añadido `StoredSessionMetadata` para persistir únicamente metadatos no sensibles (`user`, `rememberMe`, `authenticatedAt`) en `localStorage`/`sessionStorage`, manteniendo el access token JWT estrictamente en memoria (`loadSession`, `getAuthToken`, `setAuthToken`) y limpiando cualquier campo `token` heredado.
@@ -261,6 +267,6 @@ kauro-seguros-web/
 
 ## Calidad de código
 
-- **Oxlint (`.oxlintrc.json`):** plugins `react`, `typescript` y `oxc` con `"options": { "typeAware": true }` (vía `oxlint-tsgolint`) y las reglas `react/rules-of-hooks` (`error`) y `react/only-export-components` (`warn`, `allowConstantExport: true`).
+- **Oxlint (`.oxlintrc.json`):** plugins `react`, `typescript` y `oxc` con `"options": { "typeAware": true }` (vía `oxlint-tsgolint`) y reglas explícitas `react/rules-of-hooks` (`error`), `react/only-export-components` (`warn`, `allowConstantExport: true`), `typescript/await-thenable` (`error`), `typescript/no-floating-promises` (`error`), `typescript/no-misused-promises` (`error`), `typescript/prefer-promise-reject-errors` (`error`) y `typescript/return-await` (`error`).
 - **TypeScript (`tsconfig.app.json` y `tsconfig.node.json`):** comprobaciones estrictas habilitadas (`noEmit`, `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax`).
 - **Vitest + Testing Library (`vite.config.ts` y `src/test/setup.ts`):** entorno `jsdom`, matchers de `@testing-library/jest-dom/vitest` y limpieza automática con `cleanup()` en `afterEach`.
