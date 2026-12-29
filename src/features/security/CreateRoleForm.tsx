@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useDeferredFocus } from '../../hooks/useDeferredFocus'
 import { rolesService } from '../../services/rolesService'
 import { RoleError } from '../../types/roles'
 import type { CreateRoleResponseDto, RolesService } from '../../types/roles'
@@ -28,14 +29,7 @@ export function CreateRoleForm({ token, service = rolesService }: CreateRoleForm
     const [createdRole, setCreatedRole] = useState<CreateRoleResponseDto | null>(null)
     const codeInputRef = useRef<HTMLInputElement>(null)
     const descriptionInputRef = useRef<HTMLInputElement>(null)
-    const pendingFocusRef = useRef<HTMLInputElement | null>(null)
-
-    useEffect(() => {
-        if (!isSubmitting && pendingFocusRef.current) {
-            pendingFocusRef.current.focus()
-            pendingFocusRef.current = null
-        }
-    }, [isSubmitting])
+    const { scheduleFocus } = useDeferredFocus(isSubmitting)
 
     const handleCodeChange = (value: string) => {
         setCode(value)
@@ -99,9 +93,9 @@ export function CreateRoleForm({ token, service = rolesService }: CreateRoleForm
                     if (hasRoleFormErrors(mappedErrors)) {
                         setFieldErrors(mappedErrors)
                         if (mappedErrors.code) {
-                            pendingFocusRef.current = codeInputRef.current
+                            scheduleFocus(codeInputRef.current)
                         } else if (mappedErrors.description) {
-                            pendingFocusRef.current = descriptionInputRef.current
+                            scheduleFocus(descriptionInputRef.current)
                         }
                         setSubmitError(
                             unmappedMessages.length > 0 ? unmappedMessages.join(' ') : null,

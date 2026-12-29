@@ -24,6 +24,7 @@ function App() {
         )
     const isRestoringSession = pendingRestoreMetadata !== null
     const [isLoggingOut, setIsLoggingOut] = useState(false)
+    const [sessionNotice, setSessionNotice] = useState<string | null>(null)
     const isLoggingOutRef = useRef(false)
     const { route, navigate } = useAppRoute()
     const canAccessSecurity = session !== null && canAccessSecurityModule(session.token)
@@ -32,6 +33,7 @@ function App() {
         const unregisterUnauthorized = httpClient.setUnauthorizedHandler(() => {
             clearSession()
             setSession(null)
+            setSessionNotice('Tu sesión ha expirado. Vuelve a iniciar sesión.')
             navigate('/login', { replace: true })
         })
         const unregisterRefresh = httpClient.setRefreshHandler(async () => {
@@ -73,6 +75,7 @@ function App() {
                 }
                 clearSession()
                 setSession(null)
+                setSessionNotice('Tu sesión ha expirado. Vuelve a iniciar sesión.')
                 navigate('/login', { replace: true })
             })
             .finally(() => {
@@ -108,6 +111,7 @@ function App() {
         (newSession: AuthSession) => {
             saveSession(newSession)
             setSession(newSession)
+            setSessionNotice(null)
             navigate('/dashboard')
         },
         [navigate],
@@ -124,6 +128,7 @@ function App() {
         } finally {
             clearSession()
             setSession(null)
+            setSessionNotice(null)
             setIsLoggingOut(false)
             isLoggingOutRef.current = false
             navigate('/login', { replace: true })
@@ -168,7 +173,12 @@ function App() {
     return (
         <LoginPage
             onLoginSuccess={handleLoginSuccess}
-            onNavigateForgotPassword={() => navigate('/recuperar-contrasena')}
+            onNavigateForgotPassword={() => {
+                setSessionNotice(null)
+                navigate('/recuperar-contrasena')
+            }}
+            notice={sessionNotice}
+            onDismissNotice={() => setSessionNotice(null)}
         />
     )
 }

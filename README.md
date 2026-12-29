@@ -4,6 +4,13 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `32-refactorhttp-blindar-unauthorizedhandler-ajustar-fallback-401-genérico-y-añadir-aviso-de-sesión-expirada` (fallback 401 genérico, aviso de sesión expirada y helpers compartidos — #32)
+
+- **Fallback `401` genérico y blindaje (`src/services/httpClient.ts`):** `getFallbackMessageForStatus` y `parseApiError` distinguen peticiones autenticadas (`isAuthenticatedRequest`) para devolver `'Tu sesión ha expirado o no estás autorizado. Vuelve a iniciar sesión.'` en lugar del mensaje de credenciales del login ante un `401` sin cuerpo JSON (manteniendo el `try/catch` en `notifyUnauthorized` ya añadido en `#17`).
+- **Aviso de sesión expirada (`src/App.tsx`, `src/features/auth/LoginPage.tsx`):** `App.tsx` muestra el aviso informativo (`role="status"`, `.auth-info-box`) en `LoginPage` cuando la sesión expira tras un `401` o al fallar la restauración en recarga, y lo descarta al editar, enviar, iniciar/cerrar sesión o navegar a recuperación.
+- **Helpers compartidos (`src/test/mockHttpClient.ts`, `src/hooks/useDeferredFocus.ts`):** extraído `createMockHttpClient` para `authService.test.ts`, `rolesService.test.ts` y `usersService.test.ts`, y el hook `useDeferredFocus` reutilizado por `LoginPage.tsx`, `CreateRoleForm.tsx` y `CreateUserForm.tsx`.
+- **Pruebas y verificación:** añadido `src/hooks/useDeferredFocus.test.tsx` y nuevos casos en `httpClient.test.ts` (31 tests), `LoginPage.test.tsx` (18 tests) y `App.test.tsx` (20 tests); `npm test` (`18 passed (18)`, `192 passed (192)` en `26.55s`), `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 48 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 303ms`).
+
 ### 2026-12-29 — `30-choredeploy-preservar-cabeceras-de-seguridad-en-bloques-location-de-nginx-y-validar-undefined-en-pathname-de-urls-absolutas` (cabeceras Nginx y validación de pathname en URLs absolutas — #30)
 
 - **Cabeceras de seguridad en Nginx (`deploy/nginx.conf`):** repetidas `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy` dentro de `location /assets/` y `location = /index.html` para que no se pierdan al declarar `add_header Cache-Control`.
@@ -254,7 +261,9 @@ kauro-seguros-web/
 │   │       └── userValidation.ts
 │   ├── hooks/
 │   │   ├── useAppRoute.test.ts
-│   │   └── useAppRoute.ts
+│   │   ├── useAppRoute.ts
+│   │   ├── useDeferredFocus.test.tsx
+│   │   └── useDeferredFocus.ts
 │   ├── services/
 │   │   ├── authService.test.ts
 │   │   ├── authService.ts
@@ -271,6 +280,7 @@ kauro-seguros-web/
 │   ├── styles/
 │   │   └── forms.css
 │   ├── test/
+│   │   ├── mockHttpClient.ts
 │   │   └── setup.ts
 │   ├── types/
 │   │   ├── auth.ts

@@ -147,12 +147,14 @@ export function resolveApiBaseUrl(rawBaseUrl?: string, isDev = false): string {
     return trimmed.replace(/\/+$/, '')
 }
 
-function getFallbackMessageForStatus(status: number): string {
+function getFallbackMessageForStatus(status: number, isAuthenticatedRequest = false): string {
     if (status === 400) {
         return 'Los datos enviados no son válidos.'
     }
     if (status === 401) {
-        return 'El correo o la contraseña no son correctos.'
+        return isAuthenticatedRequest
+            ? 'Tu sesión ha expirado o no estás autorizado. Vuelve a iniciar sesión.'
+            : 'El correo o la contraseña no son correctos.'
     }
     if (status >= 500) {
         return 'No se pudo procesar la solicitud en este momento.'
@@ -181,6 +183,7 @@ function extractViolations(body: unknown): ApiViolation[] {
 export function parseApiError(
     status: number,
     body: unknown,
+    options?: { isAuthenticatedRequest?: boolean },
 ): { code: string; message: string; violations: ApiViolation[] } {
     if (isRecord(body)) {
         const rawCode = typeof body.codigoDError === 'string' ? body.codigoDError : undefined
@@ -212,7 +215,7 @@ export function parseApiError(
 
     return {
         code: status >= 500 ? 'SERVER_ERROR' : `HTTP_${status}`,
-        message: getFallbackMessageForStatus(status),
+        message: getFallbackMessageForStatus(status, options?.isAuthenticatedRequest),
         violations: [],
     }
 }
@@ -316,7 +319,9 @@ export function createHttpClient(config?: HttpClientConfig): HttpClient {
             if (!response.ok) {
                 const rawText = await response.text()
                 const parsedBody = parseJsonSafely(rawText)
-                const parsedError = parseApiError(response.status, parsedBody)
+                const parsedError = parseApiError(response.status, parsedBody, {
+                    isAuthenticatedRequest: hasBearerToken,
+                })
 
                 if (response.status === 401 && hasBearerToken) {
                     if (!options?.skipAuthRefresh && refreshHandler !== null) {

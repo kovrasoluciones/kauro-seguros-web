@@ -1,35 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { createMockHttpClient } from '../test/mockHttpClient'
 import { AuthError } from '../types/auth'
 import { createAuthService } from './authService'
 import { HttpError } from './httpClient'
-import type { HttpClient, HttpRequestOptions } from './httpClient'
-
-type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
-type GetFn = (path: string, options?: HttpRequestOptions) => Promise<unknown>
-type HandlerFn = (handler: (() => void) | null) => () => void
-type RefreshHandlerFn = (handler: (() => Promise<string | null>) | null) => () => void
-
-function createMockClient(impl: PostFn) {
-    const postMock = vi.fn<PostFn>(impl)
-    const unusedGetMock = vi.fn<GetFn>(() => Promise.reject(new Error('Not implemented')))
-    const unusedBodyMock = vi.fn<PostFn>(() => Promise.reject(new Error('Not implemented')))
-    const setUnauthorizedHandlerMock = vi.fn<HandlerFn>(() => () => {})
-    const setRefreshHandlerMock = vi.fn<RefreshHandlerFn>(() => () => {})
-    const client: HttpClient = {
-        get: unusedGetMock as HttpClient['get'],
-        post: postMock as HttpClient['post'],
-        put: unusedBodyMock as HttpClient['put'],
-        patch: unusedBodyMock as HttpClient['patch'],
-        delete: unusedGetMock as HttpClient['delete'],
-        setUnauthorizedHandler: setUnauthorizedHandlerMock,
-        setRefreshHandler: setRefreshHandlerMock,
-    }
-    return { client, postMock }
-}
 
 describe('authService', () => {
     it('envía emailDUsuario y passwordDUsuario y mapea ResponseLogin completo', async () => {
-        const { client, postMock } = createMockClient(() =>
+        const { client, postMock } = createMockHttpClient(() =>
             Promise.resolve({
                 token: 'jwt.header.payload',
                 nombreDUsuario: 'Laura',
@@ -68,7 +45,7 @@ describe('authService', () => {
     })
 
     it('mapea correctamente ResponseLogin cuando apellido2DUsuario es null', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.resolve({
                 token: 'jwt.header.payload',
                 nombreDUsuario: 'Carlos',
@@ -128,7 +105,7 @@ describe('authService', () => {
             expectedMessage: 'La URL base de la API (VITE_API_BASE_URL) no está configurada.',
         },
     ])('traduce HttpError ($caso) a AuthError', async ({ httpError, expectedCode, expectedMessage }) => {
-        const { client } = createMockClient(() => Promise.reject(httpError))
+        const { client } = createMockHttpClient(() => Promise.reject(httpError))
         const service = createAuthService(client)
 
         try {
@@ -151,7 +128,7 @@ describe('authService', () => {
         const violations = [
             { field: 'login.requestLogin.emailDUsuario', message: 'El formato del email no es válido.' },
         ]
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(
                 new HttpError(400, 'CONSTRAINT_VIOLATION', 'El formato del email no es válido.', violations),
             ),
@@ -173,7 +150,7 @@ describe('authService', () => {
     })
 
     it('lanza SERVER_ERROR si la respuesta 200 no incluye token válido', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.resolve({
                 token: '',
                 nombreDUsuario: 'Laura',
@@ -195,7 +172,7 @@ describe('authService', () => {
     })
 
     it('envuelve errores inesperados no-HttpError en AuthError SERVER_ERROR', async () => {
-        const { client } = createMockClient(() => Promise.reject(new Error('Unexpected failure')))
+        const { client } = createMockHttpClient(() => Promise.reject(new Error('Unexpected failure')))
         const service = createAuthService(client)
 
         await expect(
@@ -212,7 +189,7 @@ describe('authService', () => {
     })
 
     it('invoca POST /api/seguridad/logout con credentials include y tolera fallos de red', async () => {
-        const { client, postMock } = createMockClient(() => Promise.resolve(undefined))
+        const { client, postMock } = createMockHttpClient(() => Promise.resolve(undefined))
         const service = createAuthService(client)
 
         await expect(service.logout()).resolves.toBeUndefined()
@@ -222,7 +199,7 @@ describe('authService', () => {
             skipUnauthorizedHandler: true,
         })
 
-        const failingClient = createMockClient(() =>
+        const failingClient = createMockHttpClient(() =>
             Promise.reject(new HttpError(0, 'NETWORK_ERROR', 'Sin conexión')),
         )
         const failingService = createAuthService(failingClient.client)
@@ -234,7 +211,7 @@ describe('authService', () => {
         const pendingPromise = new Promise<unknown>((resolve) => {
             resolvePost = resolve
         })
-        const { client, postMock } = createMockClient(() => pendingPromise)
+        const { client, postMock } = createMockHttpClient(() => pendingPromise)
         const service = createAuthService(client)
 
         const firstCall = service.refreshToken()
@@ -253,7 +230,7 @@ describe('authService', () => {
     })
 
     it('traduce 401 en refreshToken a AuthError SESSION_EXPIRED y respuesta inválida a SERVER_ERROR', async () => {
-        const unauthorizedClient = createMockClient(() =>
+        const unauthorizedClient = createMockHttpClient(() =>
             Promise.reject(new HttpError(401, 'SEGUR00004', 'Intento de acceso inválido.')),
         )
         const unauthorizedService = createAuthService(unauthorizedClient.client)
@@ -266,7 +243,7 @@ describe('authService', () => {
             message: 'Intento de acceso inválido.',
         })
 
-        const invalidClient = createMockClient(() => Promise.resolve({ token: '   ' }))
+        const invalidClient = createMockHttpClient(() => Promise.resolve({ token: '   ' }))
         const invalidService = createAuthService(invalidClient.client)
         await expect(invalidService.refreshToken()).rejects.toMatchObject({
             name: 'AuthError',
@@ -275,14 +252,14 @@ describe('authService', () => {
     })
 
     it('resuelve requestPasswordReset con un correo válido', async () => {
-        const { client } = createMockClient(() => Promise.resolve(undefined))
+        const { client } = createMockHttpClient(() => Promise.resolve(undefined))
         const service = createAuthService(client)
 
         await expect(service.requestPasswordReset(' usuario@kauroseguros.es ')).resolves.toBeUndefined()
     })
 
     it('rechaza requestPasswordReset con AuthError VALIDATION_ERROR ante correo vacío o inválido', async () => {
-        const { client } = createMockClient(() => Promise.resolve(undefined))
+        const { client } = createMockHttpClient(() => Promise.resolve(undefined))
         const service = createAuthService(client)
 
         await expect(service.requestPasswordReset('   ')).rejects.toMatchObject({

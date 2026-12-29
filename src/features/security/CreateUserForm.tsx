@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { PasswordInput } from '../../components/PasswordInput'
+import { useDeferredFocus } from '../../hooks/useDeferredFocus'
 import { usersService } from '../../services/usersService'
 import { UserError } from '../../types/users'
 import type { CreateUserResponseDto, UsersService } from '../../types/users'
@@ -46,14 +47,7 @@ export function CreateUserForm({ token, service = usersService }: CreateUserForm
     const lastName1InputRef = useRef<HTMLInputElement>(null)
     const lastName2InputRef = useRef<HTMLInputElement>(null)
     const passwordInputRef = useRef<HTMLInputElement>(null)
-    const pendingFocusRef = useRef<HTMLInputElement | null>(null)
-
-    useEffect(() => {
-        if (!isSubmitting && pendingFocusRef.current) {
-            pendingFocusRef.current.focus()
-            pendingFocusRef.current = null
-        }
-    }, [isSubmitting])
+    const { scheduleFocus } = useDeferredFocus(isSubmitting)
 
     const clearFeedback = () => {
         if (submitError) {
@@ -123,15 +117,15 @@ export function CreateUserForm({ token, service = usersService }: CreateUserForm
                     if (hasUserFormErrors(mappedErrors)) {
                         setFieldErrors(mappedErrors)
                         if (mappedErrors.email) {
-                            pendingFocusRef.current = emailInputRef.current
+                            scheduleFocus(emailInputRef.current)
                         } else if (mappedErrors.firstName) {
-                            pendingFocusRef.current = firstNameInputRef.current
+                            scheduleFocus(firstNameInputRef.current)
                         } else if (mappedErrors.lastName1) {
-                            pendingFocusRef.current = lastName1InputRef.current
+                            scheduleFocus(lastName1InputRef.current)
                         } else if (mappedErrors.lastName2) {
-                            pendingFocusRef.current = lastName2InputRef.current
+                            scheduleFocus(lastName2InputRef.current)
                         } else if (mappedErrors.password) {
-                            pendingFocusRef.current = passwordInputRef.current
+                            scheduleFocus(passwordInputRef.current)
                         }
                         setSubmitError(
                             unmappedMessages.length > 0 ? unmappedMessages.join(' ') : null,

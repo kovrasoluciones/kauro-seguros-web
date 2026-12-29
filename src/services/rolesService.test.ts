@@ -1,35 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { createMockHttpClient } from '../test/mockHttpClient'
 import { RoleError } from '../types/roles'
 import { HttpError } from './httpClient'
-import type { HttpClient, HttpRequestOptions } from './httpClient'
 import { createRolesService } from './rolesService'
-
-type PostFn = (path: string, body?: unknown, options?: HttpRequestOptions) => Promise<unknown>
-type GetFn = (path: string, options?: HttpRequestOptions) => Promise<unknown>
-type HandlerFn = (handler: (() => void) | null) => () => void
-type RefreshHandlerFn = (handler: (() => Promise<string | null>) | null) => () => void
-
-function createMockClient(impl: PostFn) {
-    const postMock = vi.fn<PostFn>(impl)
-    const unusedGetMock = vi.fn<GetFn>(() => Promise.reject(new Error('Not implemented')))
-    const unusedBodyMock = vi.fn<PostFn>(() => Promise.reject(new Error('Not implemented')))
-    const setUnauthorizedHandlerMock = vi.fn<HandlerFn>(() => () => {})
-    const setRefreshHandlerMock = vi.fn<RefreshHandlerFn>(() => () => {})
-    const client: HttpClient = {
-        get: unusedGetMock as HttpClient['get'],
-        post: postMock as HttpClient['post'],
-        put: unusedBodyMock as HttpClient['put'],
-        patch: unusedBodyMock as HttpClient['patch'],
-        delete: unusedGetMock as HttpClient['delete'],
-        setUnauthorizedHandler: setUnauthorizedHandlerMock,
-        setRefreshHandler: setRefreshHandlerMock,
-    }
-    return { client, postMock }
-}
 
 describe('rolesService', () => {
     it('envía codigoDRol normalizado y cabecera token al endpoint persistrol', async () => {
-        const { client, postMock } = createMockClient(() =>
+        const { client, postMock } = createMockHttpClient(() =>
             Promise.resolve({
                 codigoDRol: 'ROLNUEVO00',
                 descripcionDRol: 'ROL DE PRUEBA',
@@ -60,7 +37,7 @@ describe('rolesService', () => {
         const violations = [
             { field: 'persistRol.requestRol.codigoDRol', message: 'El código de rol debe contener 10 caracteres.' },
         ]
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(
                 new HttpError(
                     400,
@@ -84,7 +61,7 @@ describe('rolesService', () => {
     })
 
     it('mapea HttpError 401 a RoleError UNAUTHORIZED con mensaje de sesión', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(
                 new HttpError(401, 'HTTP_401', 'El correo o la contraseña no son correctos.'),
             ),
@@ -102,7 +79,7 @@ describe('rolesService', () => {
     })
 
     it('mapea HttpError 403 a RoleError FORBIDDEN', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(new HttpError(403, 'HTTP_403', 'Forbidden')),
         )
         const service = createRolesService(client)
@@ -118,7 +95,7 @@ describe('rolesService', () => {
     })
 
     it('mapea HttpError 409 (SEGUR00005) a RoleError CONFLICT', async () => {
-        const { client } = createMockClient(() =>
+        const { client } = createMockHttpClient(() =>
             Promise.reject(
                 new HttpError(409, 'SEGUR00005', 'Ya existe un rol para el código ROLNUEVO00.'),
             ),
@@ -157,7 +134,7 @@ describe('rolesService', () => {
         ] as const
 
         for (const testCase of cases) {
-            const { client } = createMockClient(() => Promise.reject(testCase.err))
+            const { client } = createMockHttpClient(() => Promise.reject(testCase.err))
             const service = createRolesService(client)
 
             await expect(
@@ -171,7 +148,7 @@ describe('rolesService', () => {
     })
 
     it('rechaza con RoleError SERVER_ERROR si la respuesta no tiene la forma esperada', async () => {
-        const { client } = createMockClient(() => Promise.resolve({ codigoDRol: '' }))
+        const { client } = createMockHttpClient(() => Promise.resolve({ codigoDRol: '' }))
         const service = createRolesService(client)
 
         await expect(
@@ -180,7 +157,7 @@ describe('rolesService', () => {
     })
 
     it('envuelve errores inesperados no-HttpError en RoleError SERVER_ERROR', async () => {
-        const { client } = createMockClient(() => Promise.reject(new Error('fallo inesperado')))
+        const { client } = createMockHttpClient(() => Promise.reject(new Error('fallo inesperado')))
         const service = createRolesService(client)
 
         await expect(

@@ -445,4 +445,27 @@ describe('LoginPage', () => {
       expect(emailInput).toHaveFocus()
     })
   })
+
+  it('muestra el aviso de sesión expirada con role status y lo descarta al editar un campo', async () => {
+    const user = userEvent.setup()
+    const onDismissNotice = vi.fn()
+    const { service } = createMockService(() => Promise.resolve(SAMPLE_SESSION))
+
+    render(
+      <LoginPage
+        service={service}
+        onLoginSuccess={vi.fn()}
+        onNavigateForgotPassword={vi.fn()}
+        notice="Tu sesión ha expirado. Vuelve a iniciar sesión."
+        onDismissNotice={onDismissNotice}
+      />,
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Tu sesión ha expirado. Vuelve a iniciar sesión.',
+    )
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'a')
+    expect(onDismissNotice).toHaveBeenCalled()
+  })
 })
