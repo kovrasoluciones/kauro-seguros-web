@@ -15,6 +15,7 @@ import {
 } from './services/sessionStorage'
 import type { AuthSession, StoredSessionMetadata } from './types/auth'
 import { canAccessSecurityModule } from './utils/jwt'
+import './App.css'
 
 function App() {
     const [session, setSession] = useState<AuthSession | null>(() => loadSession())
@@ -31,13 +32,23 @@ function App() {
 
     useEffect(() => {
         const unregisterUnauthorized = httpClient.setUnauthorizedHandler(() => {
+            const hadActiveSession = loadSession() !== null && !isLoggingOutRef.current
             clearSession()
             setSession(null)
-            setSessionNotice('Tu sesión ha expirado. Vuelve a iniciar sesión.')
+            if (hadActiveSession) {
+                setSessionNotice('Tu sesión ha expirado. Vuelve a iniciar sesión.')
+            }
             navigate('/login', { replace: true })
         })
         const unregisterRefresh = httpClient.setRefreshHandler(async () => {
+            const sessionAtStart = loadSession()
+            if (isLoggingOutRef.current || sessionAtStart === null) {
+                return null
+            }
             const newToken = await authService.refreshToken()
+            if (isLoggingOutRef.current || loadSession() !== sessionAtStart) {
+                return null
+            }
             setAuthToken(newToken)
             setSession((prev) => (prev ? { ...prev, token: newToken } : prev))
             return newToken
@@ -137,8 +148,11 @@ function App() {
 
     if (isRestoringSession) {
         return (
-            <main className="auth-shell" role="status" aria-busy="true" aria-live="polite">
-                <p>Restaurando sesión...</p>
+            <main className="session-restore-shell" aria-busy="true">
+                <div className="session-restore-card" role="status" aria-live="polite">
+                    <span className="session-restore-spinner" aria-hidden="true" />
+                    <p className="session-restore-text">Restaurando sesión...</p>
+                </div>
             </main>
         )
     }

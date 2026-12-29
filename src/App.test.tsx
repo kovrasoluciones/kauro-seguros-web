@@ -523,7 +523,7 @@ describe('App - flujo de autenticación integrado con API', () => {
     expect(window.location.pathname).toBe('/dashboard')
   })
 
-  it('restaura la sesión en memoria al recargar la página mediante /refresh cuando existen metadatos', async () => {
+  it('restaura la sesión en memoria al recargar la página mediante /refresh y muestra la vista centrada de carga', async () => {
     const restoredToken = createFakeJwt(['ROLGESSEGU'])
     window.sessionStorage.setItem(
       SESSION_STORAGE_KEY,
@@ -541,11 +541,25 @@ describe('App - flujo de autenticación integrado con API', () => {
     )
     window.history.replaceState(null, '', '/dashboard')
 
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(mockJsonResponse({ token: restoredToken }, 200))
+    let resolveRefresh!: (response: Response) => void
+    const refreshPromise = new Promise<Response>((resolve) => {
+      resolveRefresh = resolve
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(refreshPromise)
 
-    render(<App />)
+    const { container } = render(<App />)
+
+    const main = container.querySelector('main.session-restore-shell')
+    expect(main).not.toBeNull()
+    expect(main).not.toHaveClass('auth-shell')
+    expect(main).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('Restaurando sesión...')
+    expect(container.querySelector('.session-restore-spinner')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    )
+
+    resolveRefresh(mockJsonResponse({ token: restoredToken }, 200))
 
     expect(
       await screen.findByRole('heading', { name: 'Bienvenido al área privada' }),
@@ -556,6 +570,57 @@ describe('App - flujo de autenticación integrado con API', () => {
     )
     expect(getAuthToken()).toBe(restoredToken)
     expect(window.sessionStorage.getItem(SESSION_STORAGE_KEY)).not.toContain(restoredToken)
+  })
+
+  it('no repuebla el token en memoria si un /refresh en vuelo resuelve después de cerrar sesión', async () => {
+    const expiredToken = createFakeJwt(['ROLGESSEGU'])
+    const freshToken = createFakeJwt(['ROLGESSEGU'])
+    let resolveRefresh!: (response: Response) => void
+    const refreshPromise = new Promise<Response>((resolve) => {
+      resolveRefresh = resolve
+    })
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mockJsonResponse({ codigoDError: 'SEGUR00004' }, 401))
+      .mockReturnValueOnce(refreshPromise)
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    saveSession({
+      token: expiredToken,
+      user: {
+        email: 'laura@kovra.es',
+        name: 'Laura Gómez Ruiz',
+        firstName: 'Laura',
+        lastName1: 'Gómez',
+        lastName2: 'Ruiz',
+      },
+      rememberMe: true,
+      authenticatedAt: '2026-12-29T07:00:00.000Z',
+    })
+    window.history.replaceState(null, '', '/seguridad')
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(await screen.findByLabelText('Código de rol'), 'ROLNUEVO00')
+    await user.type(screen.getByLabelText('Descripción del rol'), 'Nuevo rol')
+    await user.click(screen.getByRole('button', { name: 'Crear rol' }))
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(getAuthToken()).toBeNull()
+    expect(loadSession()).toBeNull()
+
+    resolveRefresh(mockJsonResponse({ token: freshToken }, 200))
+
+    await waitFor(() => {
+      expect(getAuthToken()).toBeNull()
+      expect(loadSession()).toBeNull()
+      expect(window.location.pathname).toBe('/login')
+    })
+    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(screen.queryByText('Tu sesión ha expirado. Vuelve a iniciar sesión.')).not.toBeInTheDocument()
   })
 
   it('limpia metadatos y redirige a /login si falla la restauración mediante /refresh al recargar', async () => {
