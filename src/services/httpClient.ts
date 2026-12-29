@@ -61,6 +61,7 @@ export interface HttpClientConfig {
 
 const DEFAULT_DEV_API_BASE_URL = 'http://localhost:8080'
 const DEFAULT_TIMEOUT_MS = 10_000
+const INVALID_LITERAL_PATH_SEGMENT = /(^|\/)(undefined|null)(\/|$)/
 
 export class HttpError extends Error {
     readonly status: number
@@ -125,8 +126,8 @@ export function resolveApiBaseUrl(rawBaseUrl?: string, isDev = false): string {
     if (isHttpUrl) {
         try {
             const parsed = new URL(trimmed)
-            if (parsed.hostname === '') {
-                throw new Error('empty hostname')
+            if (parsed.hostname === '' || INVALID_LITERAL_PATH_SEGMENT.test(parsed.pathname)) {
+                throw new Error('invalid url')
             }
         } catch {
             throw new HttpError(
@@ -135,7 +136,7 @@ export function resolveApiBaseUrl(rawBaseUrl?: string, isDev = false): string {
                 'La URL base de la API (VITE_API_BASE_URL) tiene un formato inválido.',
             )
         }
-    } else if (/(^|\/)(undefined|null)(\/|$)/.test(trimmed)) {
+    } else if (INVALID_LITERAL_PATH_SEGMENT.test(trimmed)) {
         throw new HttpError(
             0,
             'CONFIG_ERROR',

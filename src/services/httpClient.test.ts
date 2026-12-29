@@ -31,6 +31,19 @@ describe('httpClient', () => {
       expect(() => resolveApiBaseUrl('/api/undefined', false)).toThrow(HttpError)
       expect(() => resolveApiBaseUrl('/api/null', false)).toThrow(HttpError)
     })
+
+    it.each([
+      'https://api.kauro.es/undefined',
+      'https://api.kauro.es/null/v1',
+      'http://localhost:8080/api/undefined',
+    ])('rechaza URL absoluta con segmento literal undefined/null (%s)', (rawUrl) => {
+      expect(() => resolveApiBaseUrl(rawUrl, rawUrl.startsWith('http://localhost'))).toThrow(
+        expect.objectContaining({
+          name: 'HttpError',
+          code: 'CONFIG_ERROR',
+        }),
+      )
+    })
   })
 
   describe('parseApiError', () => {

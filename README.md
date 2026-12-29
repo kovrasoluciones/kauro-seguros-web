@@ -4,6 +4,12 @@ Aplicación frontend web de Kauro Seguros (`v1.0.0`) desarrollada con React, Typ
 
 ## Últimos cambios
 
+### 2026-12-29 — `30-choredeploy-preservar-cabeceras-de-seguridad-en-bloques-location-de-nginx-y-validar-undefined-en-pathname-de-urls-absolutas` (cabeceras Nginx y validación de pathname en URLs absolutas — #30)
+
+- **Cabeceras de seguridad en Nginx (`deploy/nginx.conf`):** repetidas `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy` dentro de `location /assets/` y `location = /index.html` para que no se pierdan al declarar `add_header Cache-Control`.
+- **Validación de `pathname` en URLs absolutas (`src/services/httpClient.ts`):** extraída `INVALID_LITERAL_PATH_SEGMENT` (`/(^|\/)(undefined|null)(\/|$)/`) y aplicada también a `parsed.pathname` en URLs `http://` y `https://`, lanzando `HttpError` con código `CONFIG_ERROR`.
+- **Pruebas y verificación:** añadidos 3 casos `it.each` en `src/services/httpClient.test.ts` (29 tests en ese archivo); `npm test` (`17 passed (17)`, `188 passed (188)` en `26.46s`), `npm run lint` (`oxlint`, 134 reglas type-aware, 0 warnings / 0 errors en 45 ficheros), `npx tsc --noEmit` (sin errores) y `npm run build` (`tsc -b && vite build`, `built in 310ms`).
+
 ### 2026-12-29 — `28-refactorui-extraer-componente-compartido-passwordinput-y-helper-común-de-mapeo-de-errores-http` (componente PasswordInput y helper común de errores HTTP — #28)
 
 - **Componente compartido `PasswordInput` (`src/components/PasswordInput.tsx`, `src/components/PasswordInput.css`):** extraído el campo de contraseña con alternancia accesible de visibilidad (`aria-pressed`, `aria-label`, `aria-invalid`, `aria-describedby`, `ref` forwarding y soporte controlado/no controlado), moviendo `.password-wrapper*` y `.password-toggle*` desde `src/styles/forms.css` y reutilizándolo en `LoginPage.tsx` y `CreateUserForm.tsx`.
