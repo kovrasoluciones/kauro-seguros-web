@@ -1,5 +1,6 @@
 import { BrandMark } from './BrandMark'
 import type { AuthSession } from '../types/auth'
+import './AppHeader.css'
 
 export interface AppHeaderProps {
     session: AuthSession

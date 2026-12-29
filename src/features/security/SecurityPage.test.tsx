@@ -43,6 +43,8 @@ describe('SecurityPage', () => {
         const codeInput = screen.getByLabelText('Código de rol')
         const descriptionInput = screen.getByLabelText('Descripción del rol')
 
+        expect(codeInput).toHaveAttribute('autocomplete', 'off')
+
         await user.type(codeInput, 'ROLNUEVO00')
         await user.type(descriptionInput, 'Gestión de pólizas')
         await user.click(screen.getByRole('button', { name: 'Crear rol' }))

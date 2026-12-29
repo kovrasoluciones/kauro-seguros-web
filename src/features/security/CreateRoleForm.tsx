@@ -6,6 +6,7 @@ import type { CreateRoleResponseDto, RolesService } from '../../types/roles'
 import { mapApiViolations } from '../../utils/violationMapper'
 import { hasRoleFormErrors, validateRoleForm } from './roleValidation'
 import type { RoleFormErrors } from './roleValidation'
+import '../../styles/forms.css'
 
 const ROLE_VIOLATION_FIELDS: Readonly<Record<string, keyof RoleFormErrors>> = {
     codigoDRol: 'code',
@@ -148,6 +149,7 @@ export function CreateRoleForm({ token, service = rolesService }: CreateRoleForm
                         id="role-code"
                         name="codigoDRol"
                         type="text"
+                        autoComplete="off"
                         placeholder="ROLNUEVO00"
                         value={code}
                         onChange={(event) => handleCodeChange(event.target.value)}

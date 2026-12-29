@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -585,6 +585,86 @@ describe('App - flujo de autenticación integrado con API', () => {
 
     expect(screen.getByRole('heading', { name: 'Recuperar contraseña' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/recuperar-contrasena')
+  })
+
+  it('permite iniciar sesión con ROLBYADMIN y navegar entre /dashboard y /seguridad mediante popstate', async () => {
+    const adminToken = createFakeJwt(['ROLBYADMIN'])
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse({ ...VALID_LOGIN_RESPONSE, token: adminToken }, 200),
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.type(screen.getByLabelText('Correo electrónico'), 'admin@kovra.es')
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveValida1!')
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+
+    await screen.findByRole('heading', { name: 'Bienvenido al área privada' })
+    await user.click(screen.getByRole('link', { name: 'Acceder a Seguridad' }))
+    expect(await screen.findByRole('heading', { name: 'Módulo de Seguridad' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/seguridad')
+
+    act(() => {
+      window.history.replaceState(null, '', '/dashboard')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(await screen.findByRole('heading', { name: 'Bienvenido al área privada' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/dashboard')
+
+    act(() => {
+      window.history.replaceState(null, '', '/seguridad')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(await screen.findByRole('heading', { name: 'Módulo de Seguridad' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/seguridad')
+  })
+
+  it('bloquea la navegación popstate hacia /seguridad sin rol autorizado y sin sesión', async () => {
+    const consultToken = createFakeJwt(['ROLCONSULT'])
+    saveSession({
+      token: consultToken,
+      user: {
+        email: 'consulta@kovra.es',
+        name: 'Laura Gómez Ruiz',
+        firstName: 'Laura',
+        lastName1: 'Gómez',
+        lastName2: 'Ruiz',
+      },
+      rememberMe: false,
+      authenticatedAt: '2026-12-29T06:00:00.000Z',
+    })
+    window.history.replaceState(null, '', '/dashboard')
+
+    const { unmount } = render(<App />)
+    expect(screen.getByRole('heading', { name: 'Bienvenido al área privada' })).toBeInTheDocument()
+
+    act(() => {
+      window.history.replaceState(null, '', '/seguridad')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Bienvenido al área privada' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/dashboard')
+    })
+
+    unmount()
+    clearSession()
+    window.history.replaceState(null, '', '/login')
+
+    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+
+    act(() => {
+      window.history.replaceState(null, '', '/seguridad')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/login')
+    })
   })
 
   it('redirige a /login al intentar acceder a /seguridad sin sesión activa', async () => {

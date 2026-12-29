@@ -7,6 +7,7 @@ import type { AuthService, AuthSession } from '../../types/auth'
 import { mapApiViolations } from '../../utils/violationMapper'
 import { hasLoginFormErrors, validateLoginForm } from './loginValidation'
 import type { LoginFormErrors } from './loginValidation'
+import '../../styles/forms.css'
 import './LoginPage.css'
 
 const LOGIN_VIOLATION_FIELDS: Readonly<Record<string, keyof LoginFormErrors>> = {

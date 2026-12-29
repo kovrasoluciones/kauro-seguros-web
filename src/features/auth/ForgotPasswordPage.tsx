@@ -5,6 +5,7 @@ import { authService } from '../../services/authService'
 import { AuthError } from '../../types/auth'
 import type { AuthService } from '../../types/auth'
 import { validateEmail } from './loginValidation'
+import '../../styles/forms.css'
 import './LoginPage.css'
 
 export interface ForgotPasswordPageProps {
